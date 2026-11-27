@@ -1,0 +1,3 @@
+- [ ] Build shared demo data, run lifecycle, persistence, alert evaluation, and cooling calculations.
+- [ ] Build responsive navigation and all seven dashboard views plus run details.
+- [ ] Add app-specific metadata and verify alert rules, navigation, demo controls, charts, and responsive layout.

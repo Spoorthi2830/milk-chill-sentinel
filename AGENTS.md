@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Keep demo ingestion, alert evaluation, cooling calculations, and browser persistence in isolated modules so a future ESP32/HTTP/Python adapter can replace the simulator without rewriting screens; the requested deliverable is frontend-only.
