@@ -14,6 +14,7 @@ import {
   syncConditionAlert,
   TREND_WINDOW_SIZE,
 } from "./alerts";
+import type { SensorDataProvider } from "./data-provider";
 import { simulatorProvider } from "./simulator";
 import { readDemoState, writeDemoState } from "./storage";
 import type {
@@ -217,7 +218,11 @@ function applyRunReading(
   );
 }
 
-function advanceDemo(state: ChillerState, now: number): ChillerState {
+export function advanceDemo(
+  state: ChillerState,
+  now: number,
+  provider: SensorDataProvider = simulatorProvider,
+): ChillerState {
   const run = findActiveRun(state);
   const runId = run?.id ?? null;
   let alerts = state.alerts;
@@ -241,7 +246,7 @@ function advanceDemo(state: ChillerState, now: number): ChillerState {
   if (state.mode !== "communication-failure") {
     const previous = state.readings[state.readings.length - 1];
     if (!previous) return state;
-    const reading = simulatorProvider.nextReading({
+    const reading = provider.nextReading({
       now,
       previous,
       settings: state.settings,
@@ -556,7 +561,21 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
     [state, activeRun],
   );
 
-  return <ChillerContext.Provider value={value}>{children}</ChillerContext.Provider>;
+  return (
+    <ChillerContext.Provider value={value}>
+      {storageReady ? (
+        children
+      ) : (
+        <div
+          className="flex min-h-screen items-center justify-center bg-background px-4"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="text-sm text-muted-foreground">Restoring saved demonstration data…</p>
+        </div>
+      )}
+    </ChillerContext.Provider>
+  );
 }
 
 export function useChiller(): ChillerContextValue {
