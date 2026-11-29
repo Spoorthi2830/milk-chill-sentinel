@@ -1,5 +1,10 @@
 - [x] Build shared demo data, run lifecycle, persistence, alert evaluation, and cooling calculations.
 - [x] Build responsive navigation and all seven dashboard views plus run details.
-- [ ] Fix the reproduced preview hydration mismatch and verify current build output.
-- [ ] Browser-test all seven pages, a run lasting at least 60 seconds, persistence across navigation and refresh, live chart updates, alert scenarios and recovery, sensor timeout, history, CSV export, and desktop/mobile layout.
-- [ ] Rerun the existing tests, review changed files, and commit all completed work.
+- [ ] Re-run tests/build and complete browser verification: seven pages, 60-second run, 12 updates, elapsed time, navigation/refresh persistence, all scenarios and alerts, history/CSV, chart interactions, and 375/768/1366px layouts.
+- [ ] Fix verified dashboard defects without changing the configured 6°C demo warning, six-reading windows, two-window confirmations, or 20-second timeout.
+- [ ] Add DEMO/LIVE HTTP selection, connection/staleness/error states, notifications with optional user-enabled chime, and printable run performance reports.
+- [ ] Build and test a separate FastAPI/SQLite backend; connect the existing frontend adapter without claiming unavailable service or hardware.
+- [ ] Add configurable ESP32 firmware and wiring documentation without inventing confirmed GPIO assignments; leave physical tests explicitly pending.
+- [ ] Add historical-data cooling prediction and Isolation Forest pipeline; do not train or claim validation without real recorded data.
+- [ ] Complete early-warning explanations, frontend/backend automated tests, setup documentation, and honest final verification report.
+- [ ] Review changes and commit the completed deliverables; clearly list work blocked by hardware or unavailable real data.
