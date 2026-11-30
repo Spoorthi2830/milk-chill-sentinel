@@ -30,4 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project architecture
-- Keep demo ingestion, alert evaluation, cooling calculations, and browser persistence in isolated modules so a future ESP32/HTTP/Python adapter can replace the simulator without rewriting screens; the requested deliverable is frontend-only.
+- Keep the seven-page TanStack frontend, Python FastAPI/SQLite service, and ESP32 firmware as separate layers; isolate data adapters and alert/analytics logic so either data source can change without rewriting screens.

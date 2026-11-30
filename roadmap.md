@@ -1,10 +1,11 @@
 - [x] Build shared demo data, run lifecycle, persistence, alert evaluation, and cooling calculations.
 - [x] Build responsive navigation and all seven dashboard views plus run details.
 - [x] Re-run current tests and complete baseline browser verification: seven pages, 66-second run/13 updates, persistence, CSV export, and 375/768/1366px layouts.
-- [ ] Fix any further reproduced dashboard defects while preserving six-reading windows, two-window confirmations, and 20-second timeout; keep the 6°C demo warning distinct from the configurable 12–15°C prototype target.
-- [ ] Add DEMO/LIVE HTTP selection, Test Connection, real connection/stale/error states, per-record source labels, non-repeating notifications with optional sound, and printable run performance reports.
-- [ ] Build and test a separate FastAPI/SQLite backend with validated IDs, timestamps, sequence numbers, requested endpoints, device/model metadata, and durable records; integrate through the existing adapter.
-- [ ] Add configurable ESP32 firmware and wiring documentation covering safe relay state, calibration, invalid sensors, and configurable pins; do not claim physical tests.
-- [ ] Add measured-data cooling prediction and Isolation Forest workflows; report forecast metrics and precision/recall/F1/false-positive rates only when supported by real labeled data.
-- [ ] Complete rule-based early-warning explanations, frontend/backend automated tests, and a local setup guide for frontend, backend, database, firmware, and ML dependencies.
-- [ ] Review and commit changes while preserving history; report implementation, test, hardware-dependent, and data-dependent statuses without claiming external backup.
+- [ ] Fix the confirmed scenario-switching counter reset defect and verify alert acknowledgement/resolution without changing alert thresholds or rules.
+- [ ] Add only the requested DEMO/LIVE HTTP selector, connection test, connected/disconnected/connecting/stale states, and preserve DEMO records when switching.
+- [ ] Build and test a separate FastAPI/SQLite backend for the requested endpoints, validated readings, runs, alerts, and persistent database records.
+- [ ] Connect LIVE mode to backend readings, runs, and alerts; prevent duplicate polling/readings and verify refresh persistence and error handling.
+- [ ] Prepare configurable ESP32 firmware and setup guidance with safe local relay behavior; document unverified pins and hardware-dependent checks.
+- [ ] Preserve current analytics; document prediction/anomaly validation as pending until real historical data is available.
+- [ ] Complete focused frontend/backend tests, build checks, and installation/startup instructions for the existing project.
+- [ ] Review and commit changes while preserving history; report implementation, test, hardware-dependent, and data-dependent statuses accurately.
