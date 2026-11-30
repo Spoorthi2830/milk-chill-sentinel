@@ -16,17 +16,6 @@ export type AlertType =
   | "communication-failure";
 export type AlertSeverity = "warning" | "critical";
 export type AlertStatus = "active" | "resolved";
-export type DataSource = "DEMO" | "LIVE_HTTP";
-export type MeasurementSource = DataSource | "TEST";
-export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "stale";
-
-export const TARGET_TEMPERATURE_MIN = 12;
-export const TARGET_TEMPERATURE_MAX = 15;
-
-export function normalizeTargetTemperature(value: number): number {
-  if (!Number.isFinite(value)) return TARGET_TEMPERATURE_MIN;
-  return Math.min(TARGET_TEMPERATURE_MAX, Math.max(TARGET_TEMPERATURE_MIN, value));
-}
 
 export interface SensorReading {
   id: string;
@@ -39,8 +28,6 @@ export interface SensorReading {
   coolingOn: boolean;
   sensorConnected: boolean;
   communicationConnected: boolean;
-  source?: MeasurementSource;
-  sequenceId?: number;
 }
 
 export interface CoolingRun {
@@ -77,8 +64,6 @@ export interface ChillerSettings {
   coolingFailureThreshold: number;
   sensorTimeoutSeconds: number;
   updateIntervalSeconds: number;
-  dataSource: DataSource;
-  apiBaseUrl: string;
 }
 
 export interface ChillerState {
@@ -93,8 +78,4 @@ export interface ChillerState {
   lastConnectionCheckAt: number;
   trendFailureWindows: number;
   trendRecoveryWindows: number;
-  liveReadings: SensorReading[];
-  liveRuns: CoolingRun[];
-  liveAlerts: ChillerAlert[];
-  liveActiveRunId: string | null;
 }
