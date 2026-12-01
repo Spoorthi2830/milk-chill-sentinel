@@ -1,0 +1,1 @@
+"""SmartChill standalone FastAPI backend."""
