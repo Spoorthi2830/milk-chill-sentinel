@@ -1,3 +1,5 @@
+# Current request: complete and verify the standalone FastAPI/SQLite backend only; leave all frontend code untouched.
+
 - [x] Build shared demo data, run lifecycle, persistence, alert evaluation, and cooling calculations.
 - [x] Build responsive navigation and all seven dashboard views plus run details.
 - [x] Re-run current tests and complete baseline browser verification: seven pages, 66-second run/13 updates, persistence, CSV export, and 375/768/1366px layouts.
