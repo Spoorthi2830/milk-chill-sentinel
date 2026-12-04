@@ -117,11 +117,11 @@ Unknown devices and runs return `404`; duplicate device or sequence IDs and inva
 - IDs use 1–64 ASCII letters, digits, dots, underscores, or hyphens; the first character must be a letter or digit.
 - `sequence_id` is a non-negative integer and unique across all readings for one device.
 - `timestamp` must be an ISO 8601 date-time containing a timezone (`Z` or an offset); it is normalized to UTC.
-- Temperatures are finite numeric values in degrees Celsius (`°C`). No milk-safety, alert, or operating threshold is imposed by the backend.
+- Temperatures are finite JSON numbers in degrees Celsius (`°C`); numeric strings are rejected. No milk-safety, alert, or operating threshold is imposed by the backend.
 - `current_a` is a finite non-negative value in amperes (`A`); `cooling_on` must be a JSON boolean.
 - Extra fields, invalid numbers, missing values, naive timestamps, unregistered devices, unknown runs, cross-device run assignments, and readings posted to stopped runs are rejected.
 - The first stored reading populates a run's initial temperature; each later reading updates the latest temperature. `target_reached_at` records the first ingested reading at or below that run's configured target.
-- Cooling rate is [0m[0mcalculated only when at least two readings span a positive interval. Values are derived from measurements and timestamps in SQLite; no missing data is synthesized.
+- Cooling rate is [0m[0mcalculated only when at least two readings span a positive interval. Values are derived from measurements and timestamps in SQLite; no missing data is synthesized.
 
 ## Storage, access, and ESP32 boundary
 

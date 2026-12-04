@@ -148,6 +148,36 @@ def test_invalid_reading_fields_are_rejected(client: TestClient) -> None:
     invalid_id = reading_payload(5, device_id="bad device")
     assert client.post("/api/readings", json=invalid_id).status_code == 422
 
+    numeric_string = reading_payload(6)
+    numeric_string["milk_temperature_c"] = "18.6"
+    assert client.post("/api/readings", json=numeric_string).status_code == 422
+
+    boolean_sequence = reading_payload(True)
+    assert client.post("/api/readings", json=boolean_sequence).status_code == 422
+
+
+def test_out_of_order_readings_keep_run_summary_in_timestamp_order(client: TestClient) -> None:
+    register_device(client)
+    start_run(client)
+    later = client.post(
+        "/api/readings",
+        json=reading_payload(2, timestamp="2026-11-30T12:31:00Z", milk_temperature_c=12.9),
+    )
+    earlier = client.post(
+        "/api/readings",
+        json=reading_payload(1, timestamp="2026-11-30T12:30:00Z", milk_temperature_c=17.8),
+    )
+    assert later.status_code == earlier.status_code == 201
+    run = client.get("/api/runs/RUN-001").json()
+    assert run["initial_temperature_c"] == 17.8
+    assert run["final_temperature_c"] == 12.9
+    assert run["target_reached_at"] == "2026-11-30T12:31:00Z"
+
+
+def test_invalid_identifiers_in_paths_and_filters_are_validation_errors(client: TestClient) -> None:
+    assert client.get("/api/readings/latest", params={"device_id": "bad device"}).status_code == 422
+    assert client.get("/api/analytics/bad%20run").status_code == 422
+
 
 def test_alert_create_and_filtering(client: TestClient) -> None:
     register_device(client)

@@ -9,7 +9,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    FiniteFloat,
     StrictBool,
     StrictInt,
     StringConstraints,
@@ -20,8 +19,10 @@ from pydantic import (
 
 Identifier = Annotated[
     str,
-    StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$"),
+    StringConstraints(strict=True, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$"),
 ]
+FiniteNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+NonnegativeNumber = Annotated[FiniteNumber, Field(ge=0)]
 AlertType = Literal[
     "high-temperature",
     "cooling-trend-warning",
@@ -53,7 +54,7 @@ class ApiModel(BaseModel):
 
 class DeviceCreate(ApiModel):
     device_id: Identifier
-    name: str | None = Field(default=None, max_length=120)
+    name: str | None = Field(default=None, max_length=120, strict=True)
     configuration: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -69,10 +70,10 @@ class SensorReadingCreate(ApiModel):
     run_id: Identifier | None = None
     sequence_id: Annotated[StrictInt, Field(ge=0, le=9_223_372_036_854_775_807)]
     timestamp: datetime
-    milk_temperature_c: FiniteFloat
-    hot_side_temperature_c: FiniteFloat
-    ambient_temperature_c: FiniteFloat
-    current_a: Annotated[FiniteFloat, Field(ge=0)]
+    milk_temperature_c: FiniteNumber
+    hot_side_temperature_c: FiniteNumber
+    ambient_temperature_c: FiniteNumber
+    current_a: NonnegativeNumber
     cooling_on: StrictBool
 
     @field_validator("timestamp")
@@ -97,7 +98,7 @@ class SensorReadingResponse(ApiModel):
 class RunStart(ApiModel):
     device_id: Identifier
     run_id: Identifier | None = None
-    target_temperature_c: FiniteFloat
+    target_temperature_c: FiniteNumber
 
 
 class RunStop(ApiModel):
@@ -123,7 +124,7 @@ class AlertCreate(ApiModel):
     type: AlertType
     timestamp: datetime = Field(default_factory=utc_now)
     severity: AlertSeverity
-    explanation: str = Field(min_length=1, max_length=2000)
+    explanation: str = Field(min_length=1, max_length=2000, strict=True)
     status: AlertStatus = "active"
     acknowledged_at: datetime | None = None
     resolved_at: datetime | None = None
@@ -138,6 +139,8 @@ class AlertCreate(ApiModel):
     def resolved_alert_has_resolution_time(self) -> AlertCreate:
         if self.status == "resolved" and self.resolved_at is None:
             raise ValueError("A resolved alert must include resolved_at.")
+        if self.status == "active" and self.resolved_at is not None:
+            raise ValueError("An active alert cannot include resolved_at.")
         return self
 
 

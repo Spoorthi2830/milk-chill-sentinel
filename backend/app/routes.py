@@ -16,6 +16,7 @@ from .schemas import (
     DeviceCreate,
     DeviceResponse,
     HealthResponse,
+    Identifier,
     RunStart,
     RunStop,
     SensorReadingCreate,
@@ -58,15 +59,15 @@ def create_reading(payload: SensorReadingCreate, repo: Repo) -> dict[str, object
 
 
 @router.get("/readings/latest", response_model=SensorReadingResponse)
-def latest_reading(device_id: str, repo: Repo) -> dict[str, object]:
+def latest_reading(device_id: Identifier, repo: Repo) -> dict[str, object]:
     return repo.latest_reading(device_id)
 
 
 @router.get("/readings", response_model=list[SensorReadingResponse])
 def list_readings(
     repo: Repo,
-    device_id: str | None = None,
-    run_id: str | None = None,
+    device_id: Identifier | None = None,
+    run_id: Identifier | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[dict[str, object]]:
@@ -80,7 +81,7 @@ def start_run(payload: RunStart, repo: Repo) -> dict[str, object]:
 
 @router.post("/runs/{run_id}/stop", response_model=CoolingRunResponse)
 def stop_run(
-    run_id: str,
+    run_id: Identifier,
     repo: Repo,
     payload: Annotated[RunStop | None, Body()] = None,
 ) -> dict[str, object]:
@@ -90,7 +91,7 @@ def stop_run(
 @router.get("/runs", response_model=list[CoolingRunResponse])
 def list_runs(
     repo: Repo,
-    device_id: str | None = None,
+    device_id: Identifier | None = None,
     status: Literal["RUNNING", "COMPLETED", "ABORTED", "FAULT"] | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -99,13 +100,13 @@ def list_runs(
 
 
 @router.get("/runs/{run_id}", response_model=CoolingRunResponse)
-def get_run(run_id: str, repo: Repo) -> dict[str, object]:
+def get_run(run_id: Identifier, repo: Repo) -> dict[str, object]:
     return repo.get_run(run_id)
 
 
 @router.get("/runs/{run_id}/readings", response_model=list[SensorReadingResponse])
 def get_run_readings(
-    run_id: str,
+    run_id: Identifier,
     repo: Repo,
     limit: Annotated[int, Query(ge=1, le=1000)] = 1000,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -122,8 +123,8 @@ def create_alert(payload: AlertCreate, repo: Repo) -> dict[str, object]:
 @router.get("/alerts", response_model=list[AlertResponse])
 def list_alerts(
     repo: Repo,
-    device_id: str | None = None,
-    run_id: str | None = None,
+    device_id: Identifier | None = None,
+    run_id: Identifier | None = None,
     status: Literal["active", "resolved"] | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -132,7 +133,7 @@ def list_alerts(
 
 
 @router.get("/analytics/{run_id}", response_model=AnalyticsResponse)
-def run_analytics(run_id: str, repo: Repo) -> dict[str, object]:
+def run_analytics(run_id: Identifier, repo: Repo) -> dict[str, object]:
     return repo.analytics(run_id)
 
 

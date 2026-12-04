@@ -30,4 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project architecture
-- Keep the seven-page TanStack frontend, Python FastAPI/SQLite service, and ESP32 firmware as separate layers; isolate data adapters and alert/analytics logic so either data source can change without rewriting screens.
+- Keep the seven-page TanStack frontend, standalone Python FastAPI/SQLite backend, and ESP32 firmware as separate layers; isolate API handlers behind repository operations so storage changes do not rewrite screens.

@@ -251,16 +251,28 @@ class Repository:
                 )
                 if payload.run_id is not None:
                     run = self._require_run(connection, payload.run_id)
+                    first_reading = connection.execute(
+                        "SELECT milk_temperature_c FROM readings WHERE run_id = ? "
+                        "ORDER BY timestamp ASC, sequence_id ASC LIMIT 1",
+                        (payload.run_id,),
+                    ).fetchone()
+                    latest_reading = connection.execute(
+                        "SELECT milk_temperature_c FROM readings WHERE run_id = ? "
+                        "ORDER BY timestamp DESC, sequence_id DESC LIMIT 1",
+                        (payload.run_id,),
+                    ).fetchone()
+                    first_target_reading = connection.execute(
+                        "SELECT timestamp FROM readings WHERE run_id = ? AND milk_temperature_c <= ? "
+                        "ORDER BY timestamp ASC, sequence_id ASC LIMIT 1",
+                        (payload.run_id, run["target_temperature_c"]),
+                    ).fetchone()
                     connection.execute(
-                        "UPDATE runs SET initial_temperature_c = COALESCE(initial_temperature_c, ?), "
-                        "final_temperature_c = ?, target_reached_at = CASE "
-                        "WHEN target_reached_at IS NULL AND ? <= target_temperature_c THEN ? "
-                        "ELSE target_reached_at END WHERE run_id = ?",
+                        "UPDATE runs SET initial_temperature_c = ?, final_temperature_c = ?, target_reached_at = ? "
+                        "WHERE run_id = ?",
                         (
-                            payload.milk_temperature_c,
-                            payload.milk_temperature_c,
-                            payload.milk_temperature_c,
-                            _stamp(payload.timestamp),
+                            first_reading["milk_temperature_c"] if first_reading is not None else None,
+                            latest_reading["milk_temperature_c"] if latest_reading is not None else None,
+                            first_target_reading["timestamp"] if first_target_reading is not None else None,
                             payload.run_id,
                         ),
                     )
