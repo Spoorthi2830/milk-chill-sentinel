@@ -37,7 +37,7 @@ export interface CoolingRun {
   startAt: number;
   endAt: number | null;
   targetReachedAt: number | null;
-  initialTemperature: number;
+  initialTemperature: number | null;
   finalTemperature: number | null;
   targetTemperature: number;
   readings: SensorReading[];

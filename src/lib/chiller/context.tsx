@@ -1,8 +1,10 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -15,6 +17,14 @@ import {
   TREND_WINDOW_SIZE,
 } from "./alerts";
 import type { SensorDataProvider } from "./data-provider";
+import { createChillerHttpAdapter, type BackendSnapshot } from "./api";
+import {
+  DEFAULT_INTEGRATION_SETTINGS,
+  readIntegrationSettings,
+  writeIntegrationSettings,
+  type DataMode,
+  type IntegrationSettings,
+} from "./integration-storage";
 import { simulatorProvider } from "./simulator";
 import { readDemoState, writeDemoState } from "./storage";
 import type {
@@ -407,12 +417,25 @@ export function advanceDemo(
   };
 }
 
+export type BackendStatus = "idle" | "connecting" | "connected" | "disconnected" | "stale";
+
 interface ChillerContextValue {
   state: ChillerState;
   activeRun: CoolingRun | null;
+  dataMode: DataMode;
+  backendBaseUrl: string;
+  backendStatus: BackendStatus;
+  backendError: string | null;
+  lastBackendCheckAt: number | null;
+  isLiveOperationPending: boolean;
+  setDataMode: (mode: DataMode) => void;
+  setBackendBaseUrl: (baseUrl: string) => void;
+  testBackendConnection: (baseUrl?: string) => Promise<void>;
+  refreshLiveData: () => Promise<void>;
+  loadLiveRunDetails: (runId: string) => Promise<void>;
   setScenario: (mode: ScenarioMode) => void;
-  startRun: () => void;
-  stopRun: () => void;
+  startRun: () => Promise<void>;
+  stopRun: () => Promise<void>;
   saveSettings: (settings: ChillerSettings) => void;
   acknowledgeAlert: (alertId: string) => void;
   resolveAlert: (alertId: string) => void;
@@ -420,32 +443,167 @@ interface ChillerContextValue {
 
 const ChillerContext = createContext<ChillerContextValue | null>(null);
 
+function emptyLiveState(settings: ChillerSettings): ChillerState {
+  return {
+    version: 1,
+    settings: { ...settings },
+    readings: [],
+    runs: [],
+    alerts: [],
+    mode: "normal",
+    activeRunId: null,
+    sensorLastSeenAt: 0,
+    lastConnectionCheckAt: 0,
+    trendFailureWindows: 0,
+    trendRecoveryWindows: 0,
+  };
+}
+
+function stateFromBackend(
+  snapshot: BackendSnapshot,
+  settings: ChillerSettings,
+  checkedAt: number,
+): ChillerState {
+  const activeRunId = snapshot.runs.find((run) => run.status === "RUNNING")?.id ?? null;
+  return {
+    version: 1,
+    settings: { ...settings },
+    readings: snapshot.readings,
+    runs: snapshot.runs,
+    alerts: snapshot.alerts,
+    mode: "normal",
+    activeRunId,
+    sensorLastSeenAt: snapshot.latestReading?.timestamp ?? 0,
+    lastConnectionCheckAt: checkedAt,
+    trendFailureWindows: 0,
+    trendRecoveryWindows: 0,
+  };
+}
+
 export function ChillerProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<ChillerState>(() => createInitialState());
+  const [demoState, setDemoState] = useState<ChillerState>(() => createInitialState());
+  const [integration, setIntegration] = useState<IntegrationSettings>(DEFAULT_INTEGRATION_SETTINGS);
+  const [liveState, setLiveState] = useState<ChillerState>(() => emptyLiveState(DEFAULT_SETTINGS));
   const [storageReady, setStorageReady] = useState(false);
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>("idle");
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [lastBackendCheckAt, setLastBackendCheckAt] = useState<number | null>(null);
+  const [isLiveOperationPending, setIsLiveOperationPending] = useState(false);
+  const refreshInFlight = useRef(false);
+  const runOperationLock = useRef(false);
+  const integrationRef = useRef(integration);
+  const demoSettingsRef = useRef(demoState.settings);
 
   useEffect(() => {
-    setState(readDemoState() ?? createInitialState());
+    integrationRef.current = integration;
+  }, [integration]);
+
+  useEffect(() => {
+    demoSettingsRef.current = demoState.settings;
+  }, [demoState.settings]);
+
+  useEffect(() => {
+    setDemoState(readDemoState() ?? createInitialState());
+    setIntegration(readIntegrationSettings());
     setStorageReady(true);
   }, []);
 
   useEffect(() => {
-    if (storageReady) writeDemoState(state);
-  }, [state, storageReady]);
+    if (storageReady) writeDemoState(demoState);
+  }, [demoState, storageReady]);
 
   useEffect(() => {
+    if (storageReady) writeIntegrationSettings(integration);
+  }, [integration, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady || integration.mode !== "DEMO") return;
     const intervalId = window.setInterval(() => {
-      setState((current) => advanceDemo(current, Date.now()));
-    }, state.settings.updateIntervalSeconds * 1000);
+      setDemoState((current) => advanceDemo(current, Date.now()));
+    }, demoState.settings.updateIntervalSeconds * 1000);
     return () => window.clearInterval(intervalId);
-  }, [state.settings.updateIntervalSeconds]);
+  }, [demoState.settings.updateIntervalSeconds, integration.mode, storageReady]);
+
+  const refreshLiveData = useCallback(async () => {
+    if (refreshInFlight.current || integration.mode !== "LIVE") return;
+    refreshInFlight.current = true;
+    const requestMode = integration.mode;
+    const requestBaseUrl = integration.backendBaseUrl;
+    const requestDeviceId = demoState.settings.deviceId;
+    const adapter = createChillerHttpAdapter(requestBaseUrl);
+    setBackendStatus("connecting");
+    setBackendError(null);
+    try {
+      await adapter.testConnection();
+      await adapter.ensureDevice(requestDeviceId);
+      const snapshot = await adapter.getSnapshot(requestDeviceId);
+      const currentIntegration = integrationRef.current;
+      if (
+        currentIntegration.mode !== requestMode ||
+        currentIntegration.backendBaseUrl !== requestBaseUrl ||
+        demoSettingsRef.current.deviceId !== requestDeviceId
+      ) return;
+      const checkedAt = Date.now();
+      const nextState = stateFromBackend(snapshot, demoSettingsRef.current, checkedAt);
+      setLiveState(nextState);
+      setLastBackendCheckAt(checkedAt);
+      const readingIsStale = snapshot.latestReading !== null &&
+        checkedAt - snapshot.latestReading.timestamp >= nextState.settings.sensorTimeoutSeconds * 1000;
+      setBackendStatus(readingIsStale ? "stale" : "connected");
+    } catch (error) {
+      const currentIntegration = integrationRef.current;
+      if (currentIntegration.mode === requestMode && currentIntegration.backendBaseUrl === requestBaseUrl) {
+        setBackendStatus("disconnected");
+        setBackendError(error instanceof Error ? error.message : "Unable to reach the SmartChill backend.");
+      }
+    } finally {
+      refreshInFlight.current = false;
+    }
+  }, [demoState.settings.deviceId, integration.backendBaseUrl, integration.mode]);
+
+  useEffect(() => {
+    if (!storageReady || integration.mode !== "LIVE") return;
+    void refreshLiveData();
+    const intervalId = window.setInterval(() => {
+      void refreshLiveData();
+    }, demoState.settings.updateIntervalSeconds * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [demoState.settings.updateIntervalSeconds, integration.mode, integration.backendBaseUrl, refreshLiveData, storageReady]);
+
+  const state = useMemo(
+    () => integration.mode === "DEMO"
+      ? demoState
+      : { ...liveState, settings: demoState.settings },
+    [demoState, integration.mode, liveState],
+  );
 
   const setScenario = (mode: ScenarioMode) => {
-    setState((current) => ({ ...current, mode }));
+    if (integration.mode === "DEMO") {
+      setDemoState((current) => ({ ...current, mode }));
+    }
   };
 
-  const startRun = () => {
-    setState((current) => {
+  const startRun = async () => {
+    if (integration.mode === "LIVE") {
+      if (runOperationLock.current || findActiveRun(liveState)) return;
+      runOperationLock.current = true;
+      setIsLiveOperationPending(true);
+      setBackendError(null);
+      try {
+        const adapter = createChillerHttpAdapter(integration.backendBaseUrl);
+        await adapter.ensureDevice(demoState.settings.deviceId);
+        await adapter.startRun(demoState.settings.deviceId, demoState.settings.targetTemperature);
+        await refreshLiveData();
+      } catch (error) {
+        setBackendError(error instanceof Error ? error.message : "Unable to start a backend run.");
+        void refreshLiveData();
+      } finally {
+        runOperationLock.current = false;
+        setIsLiveOperationPending(false);
+      }
+      return;
+    }
+    setDemoState((current) => {
       if (findActiveRun(current)) return current;
       const latest = current.readings[current.readings.length - 1];
       if (!latest) return current;
@@ -482,8 +640,33 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const stopRun = () => {
-    setState((current) => {
+  };
+
+  const stopRun = async () => {
+    if (integration.mode === "LIVE") {
+      const run = findActiveRun(liveState);
+      if (!run || runOperationLock.current) return;
+      runOperationLock.current = true;
+      setIsLiveOperationPending(true);
+      setBackendError(null);
+      const latestRunReading = run.readings[run.readings.length - 1];
+      const status = latestRunReading && latestRunReading.milkTemperature <= run.targetTemperature
+        ? "COMPLETED"
+        : "ABORTED";
+      try {
+        const adapter = createChillerHttpAdapter(integration.backendBaseUrl);
+        await adapter.stopRun(run.id, status);
+        await refreshLiveData();
+      } catch (error) {
+        setBackendError(error instanceof Error ? error.message : "Unable to stop the backend run.");
+        void refreshLiveData();
+      } finally {
+        runOperationLock.current = false;
+        setIsLiveOperationPending(false);
+      }
+      return;
+    }
+    setDemoState((current) => {
       const run = findActiveRun(current);
       if (!run) return current;
       const latest = current.readings[current.readings.length - 1];
@@ -502,33 +685,94 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const saveSettings = (settings: ChillerSettings) => {
-    setState((current) => ({
-      ...current,
-      settings: {
-        deviceId: settings.deviceId.trim() || DEFAULT_SETTINGS.deviceId,
-        targetTemperature: Math.min(20, Math.max(-5, settings.targetTemperature)),
-        warningThreshold: Math.min(40, Math.max(-5, settings.warningThreshold)),
-        coolingFailureThreshold: Math.max(0.01, settings.coolingFailureThreshold),
-        sensorTimeoutSeconds: Math.max(5, settings.sensorTimeoutSeconds),
-        updateIntervalSeconds: Math.max(1, settings.updateIntervalSeconds),
-      },
-    }));
   };
 
+  const saveSettings = (settings: ChillerSettings) => {
+    const normalizedSettings: ChillerSettings = {
+      deviceId: settings.deviceId.trim() || DEFAULT_SETTINGS.deviceId,
+      targetTemperature: Math.min(20, Math.max(-5, settings.targetTemperature)),
+      warningThreshold: Math.min(40, Math.max(-5, settings.warningThreshold)),
+      coolingFailureThreshold: Math.max(0.01, settings.coolingFailureThreshold),
+      sensorTimeoutSeconds: Math.max(5, settings.sensorTimeoutSeconds),
+      updateIntervalSeconds: Math.max(1, settings.updateIntervalSeconds),
+    };
+    const deviceChanged = normalizedSettings.deviceId !== demoState.settings.deviceId;
+    setDemoState((current) => ({
+      ...current,
+      settings: normalizedSettings,
+    }));
+    if (deviceChanged) {
+      setLiveState(emptyLiveState(normalizedSettings));
+      if (integration.mode === "LIVE") setBackendStatus("connecting");
+    }
+  };
+
+  const setDataMode = (mode: DataMode) => {
+    setIntegration((current) => ({ ...current, mode }));
+    setBackendError(null);
+    setBackendStatus(mode === "LIVE" ? "connecting" : "idle");
+  };
+
+  const setBackendBaseUrl = (baseUrl: string) => {
+    setIntegration((current) => ({ ...current, backendBaseUrl: baseUrl.trim() }));
+    setBackendError(null);
+    if (integration.mode === "LIVE") setBackendStatus("connecting");
+  };
+
+  const testBackendConnection = useCallback(async (baseUrl = integration.backendBaseUrl) => {
+    setBackendStatus("connecting");
+    setBackendError(null);
+    try {
+      await createChillerHttpAdapter(baseUrl).testConnection();
+      setBackendStatus("connected");
+      setLastBackendCheckAt(Date.now());
+    } catch (error) {
+      setBackendStatus("disconnected");
+      setBackendError(error instanceof Error ? error.message : "Unable to reach the SmartChill backend.");
+    }
+  }, [integration.backendBaseUrl]);
+
+  const loadLiveRunDetails = useCallback(async (runId: string) => {
+    if (integration.mode !== "LIVE") return;
+    try {
+      const run = await createChillerHttpAdapter(integration.backendBaseUrl).getRunDetails(runId);
+      setLiveState((current) => {
+        const detailedRun = {
+          ...run,
+          alertCount: current.alerts.filter((alert) => alert.relatedRunId === runId).length,
+        };
+        const runs = current.runs.some((candidate) => candidate.id === runId)
+          ? current.runs.map((candidate) => candidate.id === runId ? detailedRun : candidate)
+          : [detailedRun, ...current.runs];
+        const readingsById = new Map(current.readings.map((reading) => [reading.id, reading]));
+        run.readings.forEach((reading) => readingsById.set(reading.id, reading));
+        return {
+          ...current,
+          readings: [...readingsById.values()].sort((left, right) => left.timestamp - right.timestamp),
+          runs,
+          activeRunId: detailedRun.status === "RUNNING" ? detailedRun.id : current.activeRunId,
+        };
+      });
+    } catch (error) {
+      setBackendError(error instanceof Error ? error.message : "Unable to retrieve this backend run.");
+    }
+  }, [integration.backendBaseUrl, integration.mode]);
+
   const acknowledgeAlert = (alertId: string) => {
-    setState((current) => ({
+    const update = (current: ChillerState): ChillerState => ({
       ...current,
       alerts: current.alerts.map((alert) =>
         alert.id === alertId && alert.acknowledgedAt === null
           ? { ...alert, acknowledgedAt: Date.now() }
           : alert,
       ),
-    }));
+    });
+    if (integration.mode === "DEMO") setDemoState(update);
+    else setLiveState(update);
   };
 
   const resolveAlert = (alertId: string) => {
-    setState((current) => ({
+    const update = (current: ChillerState): ChillerState => ({
       ...current,
       alerts: current.alerts.map((alert) =>
         alert.id === alertId
@@ -540,26 +784,36 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
             }
           : alert,
       ),
-    }));
+    });
+    if (integration.mode === "DEMO") setDemoState(update);
+    else setLiveState(update);
   };
 
   const activeRun = useMemo(
     () => findActiveRun(state) ?? null,
-    [state.activeRunId, state.runs],
+    [state],
   );
-  const value = useMemo<ChillerContextValue>(
-    () => ({
-      state,
-      activeRun,
-      setScenario,
-      startRun,
-      stopRun,
-      saveSettings,
-      acknowledgeAlert,
-      resolveAlert,
-    }),
-    [state, activeRun],
-  );
+  const value: ChillerContextValue = {
+    state,
+    activeRun,
+    dataMode: integration.mode,
+    backendBaseUrl: integration.backendBaseUrl,
+    backendStatus,
+    backendError,
+    lastBackendCheckAt,
+    isLiveOperationPending,
+    setDataMode,
+    setBackendBaseUrl,
+    testBackendConnection,
+    refreshLiveData,
+    loadLiveRunDetails,
+    setScenario,
+    startRun,
+    stopRun,
+    saveSettings,
+    acknowledgeAlert,
+    resolveAlert,
+  };
 
   return (
     <ChillerContext.Provider value={value}>

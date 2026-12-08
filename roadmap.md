@@ -1,13 +1,15 @@
-# Current request: complete and verify the standalone FastAPI/SQLite backend only; leave all frontend code untouched.
+# Current request: integrate the existing dashboard with the standalone FastAPI/SQLite service without redesigning either layer.
 
-- [x] Build shared demo data, run lifecycle, persistence, alert evaluation, and cooling calculations.
-- [x] Build responsive navigation and all seven dashboard views plus run details.
-- [x] Re-run current tests and complete baseline browser verification: seven pages, 66-second run/13 updates, persistence, CSV export, and 375/768/1366px layouts.
-- [ ] Fix the confirmed scenario-switching counter reset defect and verify alert acknowledgement/resolution without changing alert thresholds or rules.
-- [ ] Add only the requested DEMO/LIVE HTTP selector, connection test, connected/disconnected/connecting/stale states, and preserve DEMO records when switching.
-- [x] Implement and verify the backend-only FastAPI/SQLite service, requested endpoints, validation, run/alert persistence, analytics, local startup, documentation, and 20 automated tests; keep the frontend unconnected.
-- [ ] Connect LIVE mode to backend readings, runs, and alerts; prevent duplicate polling/readings and verify refresh persistence and error handling.
-- [ ] Prepare configurable ESP32 firmware and setup guidance with safe local relay behavior; document unverified pins and hardware-dependent checks.
-- [ ] Preserve current analytics; document prediction/anomaly validation as pending until real historical data is available.
-- [ ] Complete focused frontend/backend tests, build checks, and installation/startup instructions for the existing project.
-- [x] Review and commit the backend-only changes while preserving history; report implementation, test, hardware-dependent, and data-dependent statuses accurately.
+- [x] Inspect the existing frontend adapter, dashboard state, backend endpoints/schemas, and operating constraints.
+- [ ] Add configurable DEMO/LIVE selection, API URL, health check, and explicit connected/disconnected/stale feedback.
+- [ ] Translate backend readings, runs, and alerts without storing or displaying demo records as LIVE data.
+- [ ] Connect LIVE run start/stop, history, refresh persistence, and run-detail retrieval.
+- [ ] Preserve DEMO simulation, local persistence, alert thresholds, trend rules, and CSV export.
+- [ ] Verify endpoint behavior with an isolated local SQLite database, including empty data and backend disconnection.
+- [ ] Run frontend and backend suites, production build, seven-page navigation, mode switching, run lifecycle, CSV, and responsive browser checks.
+- [ ] Commit the integration changes and report exact test results and limitations.
+
+## Existing out-of-scope work
+- [ ] Fix the previously identified DEMO scenario-switch trend-counter reset without changing alert rules.
+- [ ] Build ESP32 firmware and hardware setup guidance; hardware pins and physical behavior remain unverified.
+- [ ] Validate forecasts/anomaly detection against real historical readings.
