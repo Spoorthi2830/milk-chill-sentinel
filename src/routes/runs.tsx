@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatch } from "@tanstack/react-router";
 import { RunManagementPage } from "@/components/chiller/pages";
 
 export const Route = createFileRoute("/runs")({
@@ -10,5 +10,10 @@ export const Route = createFileRoute("/runs")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
-  component: RunManagementPage,
+  component: RunsRouteComponent,
 });
+
+function RunsRouteComponent() {
+  const detailMatch = useMatch({ from: "/runs/$runId", shouldThrow: false });
+  return detailMatch ? <Outlet /> : <RunManagementPage />;
+}

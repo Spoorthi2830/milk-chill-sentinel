@@ -302,7 +302,5 @@ export function createChillerHttpAdapter(baseUrl: string, fetcher: typeof fetch 
       ]);
       return mapRun(rawRun, objectArray(rawReadings, "reading").map(mapReading));
     },
-
-    },
   };
 }

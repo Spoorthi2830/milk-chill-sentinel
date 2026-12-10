@@ -1,325 +1,127 @@
-# Milk Chill Sentinel
-
-# Project: Smart Milk Chiller – Complete IoT Monitoring Dashboard
-
-Build a professional, modern, responsive web application for an AIoT-based Smart Milk Chiller system.
-
-This is a college engineering prototype that monitors milk cooling, monitors sensor readings, detects abnormal cooling behaviour, predicts cooling time and provides early warnings.
-
-## 1. Existing project
-
-I already have these files:
-
-- index.html
-- style.css
-- script.js
-- alert_logic_test.js
-
-Inspect all existing files before modifying anything.
-
-Important:
-- Preserve the existing temperature alert logic.
-- Preserve the cooling trend detection logic.
-- Preserve the alert recovery and hysteresis logic.
-- Preserve sensor timeout detection.
-- Do not remove existing working functionality.
-- Improve the existing implementation and organize it into a professional application.
-- Keep the existing alert test scenarios working.
-- Do not present simulated readings as actual hardware readings.
-
-The existing JavaScript uses:
-- 6°C demonstration temperature threshold.
-- Six-reading cooling trend evaluation window.
-- Cooling failure confirmation across two windows.
-- Cooling recovery confirmation across two windows.
-- 20-second sensor timeout.
-
-Keep these configurable. Do not treat the demonstration threshold as the final milk safety or operating setpoint.
-
-## 2. Design requirements
-
-Create a premium industrial IoT dashboard.
-
-Design style:
-- Professional industrial monitoring interface.
-- Dark navy blue sidebar.
-- White or very light grey content background.
-- Teal and cyan accent colours.
-- Clean typography.
-- Rounded KPI cards.
-- Subtle shadows.
-- Modern charts.
-- Responsive layout for laptop, tablet and mobile.
-- Consistent icons.
-- Professional data tables.
-
-The dashboard must look like a real industrial monitoring product, not a basic student HTML project.
-
-Application name: SMART MILK CHILLER.
-
-Subtitle: AIoT-Based Intelligent Milk Cooling and Monitoring System.
-
-## 3. Sidebar navigation
-
-Create these pages:
-
-1. Overview
-2. Live Monitoring
-3. Run Management
-4. Analytics & Prediction
-5. Alerts & Warnings
-6. Cooling History
-7. Device & Settings
-
-All navigation links must work.
-
-## 4. Overview dashboard
-
-Display these KPI cards:
-
-- Milk Temperature (°C)
-- Target Temperature (°C)
-- Hot-Side Temperature (°C)
-- Ambient Temperature (°C)
-- Current Draw (A)
-- Cooling Status
-- Sensor Status
-- Active Alerts
-
-Include:
-
-- Large milk temperature display.
-- Current cooling status.
-- Temperature trend graph.
-- Recent alerts.
-- Device connection status.
-- Last received sensor reading.
-- Current run information.
-- Cooling performance summary.
-
-## 5. Live Monitoring
-
-Create real-time monitoring charts for:
-
-- Milk temperature.
-- Hot-side temperature.
-- Ambient temperature.
-- Electrical current.
-
-Show the cooling ON/OFF state.
-
-Include:
-- Latest readings.
-- Reading timestamps.
-- Temperature trend.
-- Sensor health.
-- Data freshness indicator.
-- Connection status.
-
-Use Recharts or an equivalent charting library.
-
-For now, implement a simulated data provider that updates every five seconds.
-
-Keep the data provider separate so that it can later be replaced by an ESP32 API connection.
-
-## 6. Run Management
-
-Implement:
-
-- Start Run button.
-- Stop Run button.
-- Unique run ID.
-- Run start time.
-- Initial milk temperature.
-- Target temperature.
-- Current temperature.
-- Run duration.
-- Cooling status.
-- Run completion status.
-
-Each run must have its own historical readings.
-
-Run statuses:
-- IDLE
-- RUNNING
-- COMPLETED
-- ABORTED
-- FAULT
-
-Create a detailed run page with temperature graphs and cooling analysis.
-
-Do not allow multiple active runs for the same device.
-
-## 7. Analytics and prediction
-
-Implement calculations for:
-
-- Average cooling rate.
-- Recent cooling rate.
-- Initial temperature.
-- Current temperature.
-- Total temperature reduction.
-- Cooling duration.
-- Predicted time to target.
-- Actual time to target.
-- Expected versus actual cooling performance.
-
-Use actual time-series data for calculations.
-
-If there is insufficient data for a prediction, show Prediction Unavailable.
-
-Create a dedicated cooling analysis page with graphs and summary cards.
-
-Prepare the architecture for future Python machine-learning integration using Isolation Forest.
-
-Do not fabricate AI predictions or anomaly detection results.
-
-## 8. Alerts and warnings
-
-Preserve the existing alert logic from script.js.
-
-Support:
-- High-temperature warning.
-- Cooling trend warning.
-- Cooling trend recovery.
-- Sensor timeout.
-- Sensor fault.
-- Hot-side overheating.
-- Communication failure.
-
-Each alert must show:
-- Alert type.
-- Timestamp.
-- Severity.
-- Explanation.
-- Related run ID.
-- Active or resolved status.
-
-Add alert acknowledgement and resolution functionality.
-
-Use separate warning and critical severity levels.
-
-Avoid generating duplicate alerts for the same continuously active condition.
-
-## 9. Cooling History
-
-Create a historical run table with:
-
-- Run ID.
-- Date.
-- Start time.
-- End time.
-- Initial temperature.
-- Final temperature.
-- Target temperature.
-- Cooling duration.
-- Run status.
-- Number of alerts.
-
-Allow users to:
-- Search runs.
-- Filter by date.
-- Filter by run status.
-- Open run details.
-- Export readings as CSV.
-
-## 10. Device and Settings
-
-Create configurable settings for:
-
-- Device ID.
-- Target temperature.
-- Temperature warning threshold.
-- Cooling failure threshold.
-- Sensor timeout.
-- Data update interval.
-- API connection status.
-
-Clearly distinguish demonstration settings from validated operating limits.
-
-## 11. Demo mode
-
-Create a fully working simulation mode.
-
-The simulation should generate plausible readings for:
-- Milk temperature.
-- Hot-side temperature.
-- Ambient temperature.
-- Current draw.
-- Cooling ON/OFF.
-
-Add a DEMO MODE indicator.
-
-Add controls to simulate:
-- Normal cooling.
-- Slow cooling.
-- Temperature increase.
-- Sensor disconnection.
-- Communication failure.
-- Cooling recovery.
-
-These controls are for testing the software only.
-
-Never label simulated values as actual sensor measurements.
-
-## 12. Architecture
-
-Organize the application into reusable components.
-
-Separate:
-- UI components.
-- Pages.
-- Sensor data provider.
-- Alert engine.
-- Cooling calculations.
-- API services.
-- Data storage.
-
-Prepare the frontend for future integration with Python FastAPI.
-
-The intended future hardware communication is:
-
-ESP32 → Wi-Fi → HTTP API → Python FastAPI → Database → Dashboard.
-
-Do not require physical hardware for the initial frontend demonstration.
-
-Do not replace the planned Python backend with Supabase without asking first.
-
-## 13. Final quality requirements
-
-- All pages must work.
-- All navigation must work.
-- All charts must render.
-- All buttons must have actual functionality.
-- No placeholder pages.
-- No broken links.
-- No fabricated hardware connection.
-- Responsive mobile design.
-- Persistent demo data where appropriate.
-- Clear loading, empty and error states.
-- Preserve existing alert behaviour.
-
-First build the complete frontend in demo mode. Then allow future integration with the ESP32 and Python backend.
-
-Before finishing, test the application and report which functions work and which still need implementation.
-
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/31bebd16-957e-4c3b-8d40-7cf03fe74774).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+# SmartChill Monitor — Smart Milk Chiller Dashboard & Backend
+
+AIoT prototype for monitoring milk cooling telemetry, detecting abnormal cooling trends, managing cooling runs, and storing real sensor readings in SQLite via a standalone FastAPI backend.
+
+## Architecture
+
+```text
+TEMPERATURE & CURRENT SENSORS
+        │
+        ▼ (3.3V / local fail-safe relay control)
+   ESP32 Firmware  (firmware/smartchill_esp32/)
+        │  Wi-Fi HTTP POST (/api/devices, /api/readings)
+        ▼
+  Python FastAPI   (backend/app/)
+        │  SQLite (backend/data/smartchill.sqlite3)
+        ▼
+  TanStack / React Dashboard  (src/)
+   ├── DEMO MODE: local 5s simulator + localStorage (smart-milk-chiller-demo-v1)
+   └── LIVE HTTP: FastAPI DTO adapter (src/lib/chiller/api.ts)
+```
+
+Offline historical analysis and experimental Isolation Forest preparation live in `ml/`.
+
+## Dashboard Pages
+
+1. **Overview** (`/`) — Current milk temperature, KPI cards, cooling trend chart, recent alerts, active run summary, and cooling performance.
+2. **Live Monitoring** (`/live`) — Real-time charts for milk, hot-side, ambient temperatures, and electrical current, plus cooling ON/OFF state, sensor freshness, and latest samples.
+3. **Run Management** (`/runs`) — Start/stop runs (enforcing one active run per device), run records table, and links to **Run Details** (`/runs/$runId`).
+4. **Analytics & Prediction** (`/analytics`) — Average/recent cooling rate, total reduction, duration, and linear time-to-target estimate (`Prediction unavailable` when `< 6` valid samples or non-positive rate).
+5. **Alerts & Warnings** (`/alerts`) — Preserves the 6°C demo warning threshold, 6-reading trend window, 2-window failure/recovery confirmation, 20s sensor timeout, hot-side overheating, sensor fault, and communication failure alerts. Interactive acknowledge/resolve is active in DEMO mode; LIVE mode displays backend alerts from SQLite (`POST`/`GET /api/alerts`).
+6. **Cooling History** (`/history`) — Search, status/date filters, run detail links, and CSV export (`data_source` column separates `DEMO_SIMULATED` from `LIVE_BACKEND`).
+7. **Device & Settings** (`/settings`) — DEMO/LIVE mode switch, FastAPI base URL (`http://127.0.0.1:8000`), **Test connection** button, and configurable device ID, target temperature, warning threshold, cooling failure threshold, sensor timeout, and update interval.
+
+> [!NOTE]
+> The `6.0°C` demonstration warning threshold and `4.0°C` default UI target (earlier prototype notes also referenced `12–15°C`) are configurable prototype limits, not validated food-safety or refrigeration operating setpoints.
+
+## Local Setup & Run Commands
+
+### 1. Frontend (Node.js 20+ / npm)
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+Production build & preview:
+
+```sh
+npm run build
+npm run preview
+```
+
+### 2. Backend (Python 3.10+ + SQLite)
+
+From `backend/`:
+
+```sh
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
+
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+```
+
+Initialize SQLite explicitly (optional; the FastAPI app also initializes tables on startup):
+
+```sh
+python -m app.init_db
+```
+
+Start the FastAPI server (from `backend/`):
+
+```sh
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Environment variables (optional):
+- `SMARTCHILL_DB_PATH` — SQLite path (default `backend/data/smartchill.sqlite3`).
+- `SMARTCHILL_ALLOWED_ORIGINS` — Comma-separated CORS origins (default `http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173`).
+
+Interactive API docs: <http://127.0.0.1:8000/docs> — see [backend/README.md](backend/README.md) for full endpoint schemas and validation rules.
+
+### 3. Using DEMO Mode vs LIVE Mode
+
+- **DEMO MODE**: Active by default. Use the header scenario selector (`Normal cooling`, `Slow cooling`, `Temperature rise`, `Sensor disconnected`, `Communication failure`, `Cooling recovery`) to exercise alert rules. State persists in browser `localStorage`.
+- **LIVE HTTP**: Open **Device & settings** (`/settings`), enter the backend URL (`http://127.0.0.1:8000`), click **Test connection**, and switch to **LIVE HTTP** (or use the header mode selector). DEMO records are never shown or stored as LIVE data.
+
+### 4. ESP32 Firmware & Hardware Setup
+
+See [firmware/README.md](firmware/README.md) and [firmware/smartchill_esp32/config.h](firmware/smartchill_esp32/config.h).
+- Relay control runs locally on the ESP32 and never depends on Wi-Fi or the dashboard.
+- **Hardware limitation**: All GPIO pins in `config.h` are unverified placeholders and `readTemperatureStub()` returns `NAN` (triggering safe relay-OFF) until wired to verified sensors and flashed with PlatformIO or Arduino IDE.
+
+### 5. Analytics & ML Preparation
+
+See [ml/README.md](ml/README.md) and [ml/pipeline.py](ml/pipeline.py).
+- **ML limitation**: No Isolation Forest model is trained or validated in this repository because real labelled hardware datasets have not yet been collected.
+
+## Testing Commands
+
+```sh
+# Frontend unit, routing, adapter, and UI tests
+npm test
+
+# TypeScript check & ESLint
+npx tsc --noEmit
+npm run lint
+
+# Backend API, validation, persistence, and ML pipeline tests
+backend\.venv\Scripts\python.exe -m pytest backend\tests ml\tests -v
+```
+
+## Troubleshooting
+
+- **LIVE mode shows "Backend disconnected"**: Verify `uvicorn app.main:app --host 127.0.0.1 --port 8000` is running from `backend/` and check `SMARTCHILL_ALLOWED_ORIGINS` if running Vite on a custom port.
+- **LIVE mode shows "LIVE sensor data is stale"**: No reading has been posted to `POST /api/readings` for the selected `device_id` within `sensorTimeoutSeconds` (default 20s).
+- **409 Conflict on `POST /api/readings`**: Either `sequence_id` was already used for that `device_id` or the referenced `run_id` is not `RUNNING`.
+- **422 Unprocessable Entity on `POST /api/readings`**: Ensure `timestamp` includes a timezone (`Z` or `+00:00`), numbers are finite JSON numbers (not strings), and `cooling_on` is a JSON boolean.
+
+## Remaining Limitations
+
+- Physical ESP32 hardware wiring, sensor drivers, and firmware compilation/flashing have not been executed (no ESP32 toolchain or physical hardware connected).
+- Backend alert endpoints support creation and listing (`POST`/`GET /api/alerts`); alert acknowledgement and resolution are not persisted on the backend.
+- Isolation Forest anomaly detection has not been trained or validated against real hardware runs.

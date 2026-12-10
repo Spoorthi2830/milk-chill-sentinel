@@ -38,7 +38,7 @@ Optional environment settings:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SMARTCHILL_DB_PATH` | `backend/data/smartchill.sqlite3` | SQLite file path; relative overrides resolve from the current directory. |
-| `SMARTCHILL_ALLOWED_ORIGINS` | `http://localhost:8080,http://127.0.0.1:8080` | Comma-separated browser origins permitted by CORS. |
+| `SMARTCHILL_ALLOWED_ORIGINS` | `http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173` | Comma-separated browser origins permitted by CORS. |
 
 For example, set the database location before starting:
 
@@ -121,7 +121,7 @@ Unknown devices and runs return `404`; duplicate device or sequence IDs and inva
 - `current_a` is a finite non-negative value in amperes (`A`); `cooling_on` must be a JSON boolean.
 - Extra fields, invalid numbers, missing values, naive timestamps, unregistered devices, unknown runs, cross-device run assignments, and readings posted to stopped runs are rejected.
 - The first stored reading populates a run's initial temperature; each later reading updates the latest temperature. `target_reached_at` records the first ingested reading at or below that run's configured target.
-- Cooling rate is [0m[0mcalculated only when at least two readings span a positive interval. Values are derived from measurements and timestamps in SQLite; no missing data is synthesized.
+- Cooling rate is calculated only when at least two readings span a positive interval. Values are derived from measurements and timestamps in SQLite; no missing data is synthesized.
 
 ## Storage, access, and ESP32 boundary
 
@@ -129,7 +129,7 @@ The default database file is `backend/data/smartchill.sqlite3`. Tables are `devi
 
 The service has no authentication and is intended for a trusted local prototype. Keep the default `127.0.0.1` bind for local use. An ESP32 on the same trusted LAN would require a deliberate LAN bind (for example `--host 0.0.0.0`) and the host computer's LAN address; do not expose this unauthenticated service to the public internet. Production hardware deployment needs an authenticated transport and deployment security review.
 
-The current dashboard adapter is unchanged and requests `/api/v1/chiller/readings/latest`, expecting camelCase fields and a millisecond timestamp. This backend provides the specified `/api/readings/latest?device_id=...` endpoint with snake_case fields and an ISO timestamp. A later LIVE-mode integration must update the adapter or add an explicit translation layer; no frontend-to-backend connection is claimed here. The ESP32 should register its device, start a run when appropriate, then POST each validated reading with a monotonically increasing per-device sequence ID.
+The dashboard's client-side adapter (`src/lib/chiller/api.ts`) translates these snake_case endpoints and ISO timestamps to the frontend's camelCase types when LIVE HTTP mode is enabled. The ESP32 should register its device, start a run when appropriate, then POST each validated reading with a monotonically increasing per-device sequence ID.
 
 ## Tests
 

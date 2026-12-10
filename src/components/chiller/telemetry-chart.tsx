@@ -42,7 +42,7 @@ export function TelemetryChart({
 }) {
   const data = readings.slice(-90);
   return (
-    <div className="w-full" style={{ height }} role="img" aria-label="Simulated sensor readings over time">
+    <div className="w-full" style={{ height }} role="img" aria-label="Sensor readings over time">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
           <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 4" vertical={false} />

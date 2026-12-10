@@ -544,11 +544,23 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
         demoSettingsRef.current.deviceId !== requestDeviceId
       ) return;
       const checkedAt = Date.now();
-      const nextState = stateFromBackend(snapshot, demoSettingsRef.current, checkedAt);
-      setLiveState(nextState);
+      setLiveState((previousLive) => {
+        const nextState = stateFromBackend(snapshot, demoSettingsRef.current, checkedAt);
+        const previousRunsById = new Map(previousLive.runs.map((run) => [run.id, run]));
+        return {
+          ...nextState,
+          runs: nextState.runs.map((run) => {
+            if (run.readings.length > 0) return run;
+            const prevRun = previousRunsById.get(run.id);
+            return prevRun && prevRun.readings.length > 0
+              ? { ...run, readings: prevRun.readings }
+              : run;
+          }),
+        };
+      });
       setLastBackendCheckAt(checkedAt);
       const readingIsStale = snapshot.latestReading !== null &&
-        checkedAt - snapshot.latestReading.timestamp >= nextState.settings.sensorTimeoutSeconds * 1000;
+        checkedAt - snapshot.latestReading.timestamp >= demoSettingsRef.current.sensorTimeoutSeconds * 1000;
       setBackendStatus(readingIsStale ? "stale" : "connected");
     } catch (error) {
       const currentIntegration = integrationRef.current;
@@ -579,7 +591,12 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
 
   const setScenario = (mode: ScenarioMode) => {
     if (integration.mode === "DEMO") {
-      setDemoState((current) => ({ ...current, mode }));
+      setDemoState((current) => ({
+        ...current,
+        mode,
+        trendFailureWindows: 0,
+        trendRecoveryWindows: 0,
+      }));
     }
   };
 
@@ -640,8 +657,6 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  };
-
   const stopRun = async () => {
     if (integration.mode === "LIVE") {
       const run = findActiveRun(liveState);
@@ -683,8 +698,6 @@ export function ChillerProvider({ children }: { children: ReactNode }) {
         ),
       };
     });
-  };
-
   };
 
   const saveSettings = (settings: ChillerSettings) => {

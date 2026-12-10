@@ -34,8 +34,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { DataMode } from "@/lib/chiller/integration-storage";
 import { calculateCoolingMetrics } from "@/lib/chiller/analytics";
-import { useChiller } from "@/lib/chiller/context";
+import { type BackendStatus, useChiller } from "@/lib/chiller/context";
 import type {
   AlertType,
   ChillerAlert,
@@ -204,25 +205,92 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   );
 }
 
+function BackendStatusBanner({
+  dataMode,
+  backendStatus,
+  backendError,
+  onRetry,
+}: {
+  dataMode: DataMode;
+  backendStatus: BackendStatus;
+  backendError: string | null;
+  onRetry?: () => void;
+}) {
+  if (dataMode !== "LIVE") return null;
+  if (backendStatus === "connected" && !backendError) return null;
+  if (backendStatus === "idle" || backendStatus === "connecting") return null;
+
+  const isStale = backendStatus === "stale" && !backendError;
+  return (
+    <div
+      role="status"
+      className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${
+        isStale
+          ? "border-warning/35 bg-warning/10 text-warning-foreground"
+          : "border-destructive/30 bg-destructive/10 text-destructive"
+      }`}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold">
+            {isStale ? "LIVE sensor data is stale" : "LIVE backend connection issue"}
+          </p>
+          <p className="mt-1 break-words text-xs opacity-90">
+            {backendError ??
+              "No recent sensor reading has arrived within the configured sensor timeout window."}
+          </p>
+        </div>
+      </div>
+      {onRetry && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Retry connection
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function OverviewPage() {
-  const { state, activeRun } = useChiller();
+  const { state, activeRun, dataMode, backendStatus, backendError, refreshLiveData } = useChiller();
+  const isLive = dataMode === "LIVE";
   const latest = state.readings[state.readings.length - 1];
   const activeAlerts = state.alerts.filter((alert) => alert.status === "active");
-  const sensorFresh = Date.now() - state.sensorLastSeenAt < state.settings.sensorTimeoutSeconds * 1000;
+  const hasReadings = state.readings.length > 0;
+  const sensorFresh = hasReadings && Date.now() - state.sensorLastSeenAt < state.settings.sensorTimeoutSeconds * 1000;
   const recentRun = activeRun ?? state.runs[0];
   const metrics = recentRun
     ? calculateCoolingMetrics(recentRun.readings, recentRun.targetTemperature, recentRun.startAt, Date.now())
     : null;
 
+  const sourceLabel = isLive ? "Backend sensor · LIVE" : "Simulated sensor · DEMO";
+  const sensorStatusValue = !hasReadings ? "NO DATA" : sensorFresh ? "ONLINE" : "STALE";
+  const sensorStatusDetail = !hasReadings
+    ? (isLive ? "Awaiting readings from backend" : "Awaiting sample")
+    : sensorFresh
+      ? "Last sensor sample is fresh"
+      : "Awaiting a new sensor sample";
+  const connectionText = isLive
+    ? backendStatus === "connected"
+      ? "FastAPI connected"
+      : backendStatus === "stale"
+        ? "Connected (stale)"
+        : backendStatus === "connecting"
+          ? "Connecting..."
+          : "Disconnected"
+    : state.mode === "communication-failure"
+      ? "Unavailable"
+      : "Demo feed";
+
   const kpis = [
-    { label: "Milk temperature", value: temperature(latest?.milkTemperature), detail: "Simulated sensor · DEMO", icon: Milk, tone: latest && latest.milkTemperature >= state.settings.warningThreshold ? "warning" as const : "normal" as const },
-    { label: "Target temperature", value: temperature(state.settings.targetTemperature), detail: "Configurable demo target", icon: Thermometer, tone: "normal" as const },
-    { label: "Hot-side temperature", value: temperature(latest?.hotSideTemperature), detail: "Simulated condenser side", icon: Gauge, tone: "normal" as const },
-    { label: "Ambient temperature", value: temperature(latest?.ambientTemperature), detail: "Simulated surroundings", icon: Activity, tone: "normal" as const },
-    { label: "Current draw", value: latest ? `${latest.currentDraw.toFixed(2)} A` : "—", detail: "Simulated electrical reading", icon: Zap, tone: "normal" as const },
-    { label: "Cooling status", value: latest?.coolingOn ? "ON" : "OFF", detail: activeRun ? "Compressor state · DEMO" : "No active cooling run", icon: Snowflake, tone: latest?.coolingOn ? "success" as const : "normal" as const },
-    { label: "Sensor status", value: sensorFresh ? "ONLINE" : "STALE", detail: sensorFresh ? "Last sensor sample is fresh" : "Awaiting a new sensor sample", icon: Radio, tone: sensorFresh ? "success" as const : "warning" as const },
-    { label: "Active alerts", value: String(activeAlerts.length).padStart(2, "0"), detail: "Warnings in this demo session", icon: BellRing, tone: activeAlerts.length > 0 ? "warning" as const : "success" as const },
+    { label: "Milk temperature", value: temperature(latest?.milkTemperature), detail: sourceLabel, icon: Milk, tone: latest && latest.milkTemperature >= state.settings.warningThreshold ? "warning" as const : "normal" as const },
+    { label: "Target temperature", value: temperature(state.settings.targetTemperature), detail: isLive ? "Configured cooling target" : "Configurable demo target", icon: Thermometer, tone: "normal" as const },
+    { label: "Hot-side temperature", value: temperature(latest?.hotSideTemperature), detail: isLive ? "Backend condenser reading" : "Simulated condenser side", icon: Gauge, tone: "normal" as const },
+    { label: "Ambient temperature", value: temperature(latest?.ambientTemperature), detail: isLive ? "Backend ambient reading" : "Simulated surroundings", icon: Activity, tone: "normal" as const },
+    { label: "Current draw", value: latest ? `${latest.currentDraw.toFixed(2)} A` : "—", detail: isLive ? "Backend electrical reading" : "Simulated electrical reading", icon: Zap, tone: "normal" as const },
+    { label: "Cooling status", value: latest ? (latest.coolingOn ? "ON" : "OFF") : "—", detail: activeRun ? (isLive ? "Compressor state · LIVE" : "Compressor state · DEMO") : "No active cooling run", icon: Snowflake, tone: latest?.coolingOn ? "success" as const : "normal" as const },
+    { label: "Sensor status", value: sensorStatusValue, detail: sensorStatusDetail, icon: Radio, tone: sensorFresh ? "success" as const : "warning" as const },
+    { label: "Active alerts", value: String(activeAlerts.length).padStart(2, "0"), detail: isLive ? "Active alerts in SQLite" : "Warnings in this demo session", icon: BellRing, tone: activeAlerts.length > 0 ? "warning" as const : "success" as const },
   ];
 
   return (
@@ -231,14 +299,32 @@ export function OverviewPage() {
         eyebrow="System overview"
         title="Smart Milk Chiller"
         description="AIoT-Based Intelligent Milk Cooling and Monitoring System"
-        action={<Badge variant="outline" className="border-success/25 bg-success/10 px-3 py-1.5 text-success">DEMO DATA · SIMULATED</Badge>}
+        action={
+          <Badge
+            variant="outline"
+            className={isLive
+              ? "border-primary/30 bg-primary/10 px-3 py-1.5 text-primary"
+              : "border-success/25 bg-success/10 px-3 py-1.5 text-success"}
+          >
+            {isLive ? `LIVE DATA · ${backendStatus.toUpperCase()}` : "DEMO DATA · SIMULATED"}
+          </Badge>
+        }
+      />
+
+      <BackendStatusBanner
+        dataMode={dataMode}
+        backendStatus={backendStatus}
+        backendError={backendError}
+        onRetry={() => void refreshLiveData()}
       />
 
       <section className="mb-6 grid gap-5 rounded-lg border bg-card p-5 shadow-sm sm:grid-cols-[minmax(0,1.3fr)_minmax(240px,0.7fr)] sm:items-center sm:p-7" aria-label="Current milk cooling status">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs font-medium text-muted-foreground">Live milk temperature</p>
-            <span className="rounded-sm bg-primary/10 px-2 py-1 text-[10px] font-bold tracking-[0.08em] text-primary">SIMULATED</span>
+            <span className="rounded-sm bg-primary/10 px-2 py-1 text-[10px] font-bold tracking-[0.08em] text-primary">
+              {isLive ? "LIVE HTTP" : "SIMULATED"}
+            </span>
           </div>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-[48px] font-semibold leading-none tabular-nums text-foreground sm:text-[56px]">
@@ -248,7 +334,7 @@ export function OverviewPage() {
             <span className="ml-1 text-sm text-muted-foreground">Target {temperature(state.settings.targetTemperature)}</span>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Last simulated sensor reading · {latest ? formatTime(latest.timestamp) : "No reading yet"}
+            {isLive ? "Last backend reading" : "Last simulated sensor reading"} · {latest ? formatTime(latest.timestamp) : "No reading yet"}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3 border-t pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
@@ -256,17 +342,21 @@ export function OverviewPage() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Cooling state</p>
             <p className="mt-2 flex items-center gap-2 text-lg font-semibold">
               <span className={`size-2.5 rounded-full ${latest?.coolingOn ? "bg-success" : "bg-muted-foreground"}`} />
-              {latest?.coolingOn ? "ON" : "OFF"}
+              {latest ? (latest.coolingOn ? "ON" : "OFF") : "—"}
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">{activeRun ? "Run in progress" : "Idle"}</p>
           </div>
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Device connection</p>
             <p className="mt-2 flex items-center gap-2 text-sm font-semibold">
-              {state.mode === "communication-failure" ? <WifiOff className="size-4 text-destructive" /> : <Wifi className="size-4 text-success" />}
-              {state.mode === "communication-failure" ? "Unavailable" : "Demo feed"}
+              {(isLive ? backendStatus === "disconnected" : state.mode === "communication-failure")
+                ? <WifiOff className="size-4 text-destructive" />
+                : <Wifi className={`size-4 ${isLive && backendStatus === "stale" ? "text-warning" : "text-success"}`} />}
+              {connectionText}
             </p>
-            <p className="mt-1 truncate text-[11px] text-muted-foreground">{state.settings.deviceId} · No hardware</p>
+            <p className="mt-1 truncate text-[11px] text-muted-foreground">
+              {state.settings.deviceId} · {isLive ? "FastAPI/SQLite" : "No hardware"}
+            </p>
           </div>
         </div>
       </section>
@@ -279,20 +369,27 @@ export function OverviewPage() {
         <section className="min-w-0 rounded-lg border bg-card p-4 shadow-sm sm:p-5">
           <SectionHeading
             title="Milk cooling trend"
-            detail="Recorded readings from the current demo run"
+            detail={isLive ? "Recorded readings retrieved from FastAPI" : "Recorded readings from the current demo run"}
             action={
               <Button variant="outline" size="sm" asChild>
                 <Link to="/live">Open live monitor <ChevronRight /></Link>
               </Button>
             }
           />
-          <TelemetryChart readings={activeRun?.readings ?? state.readings} series={["milkTemperature"]} targetTemperature={state.settings.targetTemperature} height={260} />
+          {(activeRun?.readings ?? state.readings).length === 0 ? (
+            <EmptyState
+              title="No temperature readings yet"
+              detail={isLive ? "Submit readings to POST /api/readings for this device to view the cooling trend." : "Waiting for simulated readings."}
+            />
+          ) : (
+            <TelemetryChart readings={activeRun?.readings ?? state.readings} series={["milkTemperature"]} targetTemperature={state.settings.targetTemperature} height={260} />
+          )}
         </section>
 
         <section className="min-w-0">
-          <SectionHeading title="Recent alerts" detail="Current and recent demo events" />
+          <SectionHeading title="Recent alerts" detail={isLive ? "Persisted backend alert events" : "Current and recent demo events"} />
           {state.alerts.length === 0 ? (
-            <EmptyState title="No alerts recorded" detail="New warnings will appear here when the simulated readings meet a configured alert condition." />
+            <EmptyState title="No alerts recorded" detail={isLive ? "No alerts are stored for this device in the backend." : "New warnings will appear here when the simulated readings meet a configured alert condition."} />
           ) : (
             <div className="space-y-3">
               {state.alerts.slice(0, 3).map((alert) => (
@@ -336,7 +433,7 @@ export function OverviewPage() {
           )}
         </div>
         <div>
-          <SectionHeading title="Cooling performance" detail="Calculated from recorded demo readings" />
+          <SectionHeading title="Cooling performance" detail={isLive ? "Calculated from persisted backend readings" : "Calculated from recorded demo readings"} />
           {metrics ? (
             <div className="grid grid-cols-2 gap-3">
               <MetricCard label="Average cooling rate" value={metrics.averageCoolingRate === null ? "—" : `${metrics.averageCoolingRate.toFixed(3)} °C/min`} detail="Measured across available samples" icon={ArrowDownRight} tone="success" />
@@ -352,9 +449,12 @@ export function OverviewPage() {
 }
 
 export function LiveMonitoringPage() {
-  const { state, activeRun } = useChiller();
+  const { state, activeRun, dataMode, backendStatus, backendError, lastBackendCheckAt, refreshLiveData } = useChiller();
+  const isLive = dataMode === "LIVE";
   const latest = state.readings[state.readings.length - 1];
-  const sensorAge = Math.max(0, Math.floor((Date.now() - state.sensorLastSeenAt) / 1000));
+  const hasReadings = state.readings.length > 0;
+  const sensorAge = hasReadings ? Math.max(0, Math.floor((Date.now() - state.sensorLastSeenAt) / 1000)) : null;
+  const sensorFresh = sensorAge !== null && sensorAge < state.settings.sensorTimeoutSeconds;
   const seriesPanels: { title: string; detail: string; series: TelemetrySeries[]; value: string; icon: typeof Milk }[] = [
     { title: "Milk temperature", detail: "Cooling chamber", series: ["milkTemperature"], value: temperature(latest?.milkTemperature), icon: Milk },
     { title: "Hot-side temperature", detail: "Condenser outlet", series: ["hotSideTemperature"], value: temperature(latest?.hotSideTemperature), icon: Thermometer },
@@ -363,19 +463,66 @@ export function LiveMonitoringPage() {
   ];
   return (
     <div className="mx-auto max-w-[1480px]">
-      <PageHeading eyebrow="Telemetry" title="Live monitoring" description="Five-second simulated feed with temperature, power, and equipment state." action={<Badge variant="outline" className="border-success/25 bg-success/10 text-success">SIMULATED FEED</Badge>} />
+      <PageHeading
+        eyebrow="Telemetry"
+        title="Live monitoring"
+        description={isLive
+          ? `Polling FastAPI backend every ${state.settings.updateIntervalSeconds}s for device ${state.settings.deviceId}.`
+          : "Five-second simulated feed with temperature, power, and equipment state."}
+        action={
+          <div className="flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className={isLive ? "border-primary/30 bg-primary/10 text-primary" : "border-success/25 bg-success/10 text-success"}
+            >
+              {isLive ? "LIVE BACKEND" : "SIMULATED FEED"}
+            </Badge>
+            {isLive && (
+              <Button variant="outline" size="sm" onClick={() => void refreshLiveData()}>
+                Refresh
+              </Button>
+            )}
+          </div>
+        }
+      />
+      <BackendStatusBanner
+        dataMode={dataMode}
+        backendStatus={backendStatus}
+        backendError={backendError}
+        onRetry={() => void refreshLiveData()}
+      />
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm">
-          {state.mode === "communication-failure" ? <WifiOff className="size-5 text-destructive" /> : <Wifi className="size-5 text-success" />}
-          <div><p className="text-xs font-medium">{state.mode === "communication-failure" ? "Communication lost" : "Demo connection active"}</p><p className="mt-0.5 text-[10px] text-muted-foreground">HTTP hardware link not configured</p></div>
+          {(isLive ? backendStatus === "disconnected" : state.mode === "communication-failure")
+            ? <WifiOff className="size-5 text-destructive" />
+            : <Wifi className={`size-5 ${isLive && backendStatus === "stale" ? "text-warning" : "text-success"}`} />}
+          <div>
+            <p className="text-xs font-medium">
+              {isLive
+                ? (backendStatus === "connected" ? "Backend API connected" : backendStatus === "stale" ? "Backend connected (stale)" : backendStatus === "connecting" ? "Connecting to backend..." : "Backend disconnected")
+                : (state.mode === "communication-failure" ? "Communication lost" : "Demo connection active")}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">
+              {isLive
+                ? (lastBackendCheckAt ? `Checked ${formatTime(lastBackendCheckAt)}` : "Awaiting health check")
+                : "HTTP hardware link not configured"}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm">
-          <Radio className={`size-5 ${sensorAge < state.settings.sensorTimeoutSeconds ? "text-success" : "text-warning"}`} />
-          <div><p className="text-xs font-medium">{sensorAge < state.settings.sensorTimeoutSeconds ? "Sensor fresh" : "Sensor timed out"}</p><p className="mt-0.5 text-[10px] text-muted-foreground">Last connected sample {sensorAge}s ago</p></div>
+          <Radio className={`size-5 ${sensorFresh ? "text-success" : "text-warning"}`} />
+          <div>
+            <p className="text-xs font-medium">
+              {!hasReadings ? "No sensor data" : sensorFresh ? "Sensor fresh" : "Sensor timed out"}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">
+              {sensorAge === null ? "No samples stored yet" : `Last connected sample ${sensorAge}s ago`}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm">
           <Snowflake className={`size-5 ${latest?.coolingOn ? "text-primary" : "text-muted-foreground"}`} />
-          <div><p className="text-xs font-medium">Cooling {latest?.coolingOn ? "ON" : "OFF"}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{activeRun ? "Active run" : "No active run"}</p></div>
+          <div><p className="text-xs font-medium">Cooling {latest ? (latest.coolingOn ? "ON" : "OFF") : "—"}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{activeRun ? "Active run" : "No active run"}</p></div>
         </div>
         <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm">
           <Clock3 className="size-5 text-primary" />
@@ -392,40 +539,74 @@ export function LiveMonitoringPage() {
               </div>
               <p className="shrink-0 text-lg font-semibold tabular-nums">{panel.value}</p>
             </div>
-            <TelemetryChart readings={activeRun?.readings ?? state.readings} series={panel.series} targetTemperature={panel.series.includes("milkTemperature") ? state.settings.targetTemperature : undefined} height={235} />
+            {(activeRun?.readings ?? state.readings).length === 0 ? (
+              <EmptyState title="No chart samples" detail="Readings will plot here once persisted." />
+            ) : (
+              <TelemetryChart readings={activeRun?.readings ?? state.readings} series={panel.series} targetTemperature={panel.series.includes("milkTemperature") ? state.settings.targetTemperature : undefined} height={235} />
+            )}
           </section>
         ))}
       </div>
       <section className="mt-7 rounded-lg border bg-card p-4 shadow-sm sm:p-5">
-        <SectionHeading title="Latest sample values" detail="All displayed measurements are generated by the local demo simulator." />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[690px] border-collapse text-left text-xs">
-            <thead><tr className="border-b text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-3 py-3 font-semibold">Timestamp</th><th className="px-3 py-3 font-semibold">Milk °C</th><th className="px-3 py-3 font-semibold">Hot side °C</th><th className="px-3 py-3 font-semibold">Ambient °C</th><th className="px-3 py-3 font-semibold">Current A</th><th className="px-3 py-3 font-semibold">Cooling</th></tr></thead>
-            <tbody>{state.readings.slice(-8).reverse().map((reading) => <tr key={reading.id} className="border-b last:border-0"><td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(reading.timestamp)}</td><td className="px-3 py-3 font-semibold tabular-nums">{reading.milkTemperature.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{reading.hotSideTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.ambientTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.currentDraw.toFixed(2)}</td><td className="px-3 py-3">{reading.coolingOn ? "ON" : "OFF"}</td></tr>)}</tbody>
-          </table>
-        </div>
+        <SectionHeading
+          title="Latest sample values"
+          detail={isLive ? "Persisted readings retrieved from FastAPI/SQLite." : "All displayed measurements are generated by the local demo simulator."}
+        />
+        {state.readings.length === 0 ? (
+          <EmptyState title="No sensor readings recorded" detail="Post a reading to /api/readings or switch to DEMO MODE to simulate samples." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[690px] border-collapse text-left text-xs">
+              <thead><tr className="border-b text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-3 py-3 font-semibold">Timestamp</th><th className="px-3 py-3 font-semibold">Milk °C</th><th className="px-3 py-3 font-semibold">Hot side °C</th><th className="px-3 py-3 font-semibold">Ambient °C</th><th className="px-3 py-3 font-semibold">Current A</th><th className="px-3 py-3 font-semibold">Cooling</th></tr></thead>
+              <tbody>{state.readings.slice(-8).reverse().map((reading) => <tr key={reading.id} className="border-b last:border-0"><td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(reading.timestamp)}</td><td className="px-3 py-3 font-semibold tabular-nums">{reading.milkTemperature.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{reading.hotSideTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.ambientTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.currentDraw.toFixed(2)}</td><td className="px-3 py-3">{reading.coolingOn ? "ON" : "OFF"}</td></tr>)}</tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );
 }
 
 export function RunManagementPage() {
-  const { state, activeRun, startRun, stopRun } = useChiller();
+  const { state, activeRun, startRun, stopRun, dataMode, backendStatus, backendError, isLiveOperationPending, refreshLiveData } = useChiller();
+  const isLive = dataMode === "LIVE";
   const now = Date.now();
   return (
     <div className="mx-auto max-w-[1480px]">
-      <PageHeading eyebrow="Operation control" title="Run management" description="Start and stop individual demo cooling runs. One active run is allowed per device." />
+      <PageHeading
+        eyebrow="Operation control"
+        title="Run management"
+        description={isLive
+          ? `Start and stop backend cooling runs for ${state.settings.deviceId}. One active run is allowed per device.`
+          : "Start and stop individual demo cooling runs. One active run is allowed per device."}
+      />
+      <BackendStatusBanner
+        dataMode={dataMode}
+        backendStatus={backendStatus}
+        backendError={backendError}
+        onRetry={() => void refreshLiveData()}
+      />
       <section className="mb-7 rounded-lg border bg-card p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2"><h2 className="text-base font-semibold">{activeRun ? "Cooling run in progress" : "Ready for a cooling run"}</h2><RunStatusBadge status={activeRun?.status ?? "IDLE"} /></div>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">{activeRun ? `Run ${activeRun.id} began ${formatDateTime(activeRun.startAt)}. Readings are saved separately for this run.` : "Start a run to capture a new set of simulated readings and calculate its cooling performance."}</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              {activeRun
+                ? `Run ${activeRun.id} began ${formatDateTime(activeRun.startAt)}. Readings are saved separately for this run.`
+                : isLive
+                  ? "Start a run in SQLite to associate incoming sensor readings with a cooling session."
+                  : "Start a run to capture a new set of simulated readings and calculate its cooling performance."}
+            </p>
           </div>
           <div className="flex gap-2">
             {activeRun ? (
-              <Button variant="destructive" onClick={stopRun}><span className="size-2 rounded-sm bg-current" /> Stop run</Button>
+              <Button variant="destructive" disabled={isLiveOperationPending} onClick={() => void stopRun()}>
+                <span className="size-2 rounded-sm bg-current" /> {isLiveOperationPending ? "Stopping..." : "Stop run"}
+              </Button>
             ) : (
-              <Button onClick={startRun}><Play /> Start run</Button>
+              <Button disabled={isLiveOperationPending} onClick={() => void startRun()}>
+                <Play /> {isLiveOperationPending ? "Starting..." : "Start run"}
+              </Button>
             )}
           </div>
         </div>
@@ -440,22 +621,27 @@ export function RunManagementPage() {
       </section>
       <section>
         <SectionHeading title="Run records" detail="Each run retains its own temperature readings and alert count." />
-        <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
-          <table className="w-full min-w-[900px] border-collapse text-left text-xs">
-            <thead><tr className="border-b bg-muted/40 text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-4 py-3 font-semibold">Run ID</th><th className="px-4 py-3 font-semibold">Started</th><th className="px-4 py-3 font-semibold">Initial</th><th className="px-4 py-3 font-semibold">Current / final</th><th className="px-4 py-3 font-semibold">Duration</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Alerts</th><th className="px-4 py-3 font-semibold">Details</th></tr></thead>
-            <tbody>{state.runs.map((run) => <tr key={run.id} className="border-b last:border-0"><td className="px-4 py-3 font-mono text-[11px] font-semibold">{run.id}</td><td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(run.startAt)}</td><td className="px-4 py-3 tabular-nums">{temperature(run.initialTemperature)}</td><td className="px-4 py-3 tabular-nums">{temperature(run.finalTemperature)}</td><td className="px-4 py-3 tabular-nums">{formatDuration(run.startAt, run.endAt ?? now)}</td><td className="px-4 py-3"><RunStatusBadge status={run.status} /></td><td className="px-4 py-3 tabular-nums">{run.alertCount}</td><td className="px-4 py-3"><Button variant="ghost" size="sm" asChild><Link to="/runs/$runId" params={{ runId: run.id }}>Open <ChevronRight /></Link></Button></td></tr>)}</tbody>
-          </table>
-        </div>
+        {state.runs.length === 0 ? (
+          <EmptyState title="No runs recorded" detail={isLive ? "Start a run above or create one via POST /api/runs/start." : "Start a demo run to create a record."} />
+        ) : (
+          <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
+            <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+              <thead><tr className="border-b bg-muted/40 text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-4 py-3 font-semibold">Run ID</th><th className="px-4 py-3 font-semibold">Started</th><th className="px-4 py-3 font-semibold">Initial</th><th className="px-4 py-3 font-semibold">Current / final</th><th className="px-4 py-3 font-semibold">Duration</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Alerts</th><th className="px-4 py-3 font-semibold">Details</th></tr></thead>
+              <tbody>{state.runs.map((run) => <tr key={run.id} className="border-b last:border-0"><td className="px-4 py-3 font-mono text-[11px] font-semibold">{run.id}</td><td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(run.startAt)}</td><td className="px-4 py-3 tabular-nums">{temperature(run.initialTemperature)}</td><td className="px-4 py-3 tabular-nums">{temperature(run.finalTemperature)}</td><td className="px-4 py-3 tabular-nums">{formatDuration(run.startAt, run.endAt ?? now)}</td><td className="px-4 py-3"><RunStatusBadge status={run.status} /></td><td className="px-4 py-3 tabular-nums">{run.alertCount}</td><td className="px-4 py-3"><Button variant="ghost" size="sm" asChild><Link to="/runs/$runId" params={{ runId: run.id }}>Open <ChevronRight /></Link></Button></td></tr>)}</tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );
 }
 
 export function AnalyticsPage() {
-  const { state, activeRun } = useChiller();
+  const { state, activeRun, dataMode } = useChiller();
+  const isLive = dataMode === "LIVE";
   const run = activeRun ?? state.runs[0];
   const metrics = run
-    ? calculateCoolingMetrics(run.readings, run.targetTemperature, run.startAt, Date.now())
+    ? calculateCoolingMetrics(run.readings, run.targetTemperature, run.startAt, run.endAt ?? Date.now())
     : null;
   const actualStatus = metrics?.actualMinutesToTarget === null || metrics?.actualMinutesToTarget === undefined
     ? "Not reached"
@@ -465,7 +651,13 @@ export function AnalyticsPage() {
     : "Prediction unavailable";
   return (
     <div className="mx-auto max-w-[1480px]">
-      <PageHeading eyebrow="Cooling analysis" title="Analytics & prediction" description="Trend calculations use recorded simulated time-series values. Forecasts are linear estimates, not machine-learning results." />
+      <PageHeading
+        eyebrow="Cooling analysis"
+        title="Analytics & prediction"
+        description={isLive
+          ? "Trend calculations use recorded backend time-series values. Forecasts are linear estimates, not trained machine-learning models."
+          : "Trend calculations use recorded simulated time-series values. Forecasts are linear estimates, not machine-learning results."}
+      />
       {!run || !metrics ? (
         <EmptyState title="Cooling analysis unavailable" detail="Start a run and collect sensor readings before the dashboard calculates cooling performance." />
       ) : (
@@ -484,8 +676,12 @@ export function AnalyticsPage() {
           </section>
           <div className="grid gap-7 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,0.8fr)]">
             <section className="min-w-0 rounded-lg border bg-card p-4 shadow-sm sm:p-5">
-              <SectionHeading title="Observed cooling curve" detail="Milk temperature and configured demo target" />
-              <TelemetryChart readings={run.readings} series={["milkTemperature"]} targetTemperature={run.targetTemperature} height={300} />
+              <SectionHeading title="Observed cooling curve" detail={isLive ? "Milk temperature and configured run target (LIVE)" : "Milk temperature and configured demo target"} />
+              {run.readings.length === 0 ? (
+                <EmptyState title="No readings in this run" detail="Collect sensor samples for this run to view the cooling curve." />
+              ) : (
+                <TelemetryChart readings={run.readings} series={["milkTemperature"]} targetTemperature={run.targetTemperature} height={300} />
+              )}
             </section>
             <section className="space-y-4">
               <div className="rounded-lg border bg-card p-5 shadow-sm">
@@ -495,12 +691,12 @@ export function AnalyticsPage() {
                   <div className="flex items-center justify-between gap-4 border-b pb-3"><span className="text-xs text-muted-foreground">Actual time to target</span><strong className="text-sm">{actualStatus}</strong></div>
                   <div className="flex items-center justify-between gap-4"><span className="text-xs text-muted-foreground">Expected total at current rate</span><strong className="text-sm">{metrics.estimatedTotalMinutes === null ? "Unavailable" : `${metrics.estimatedTotalMinutes.toFixed(0)} min`}</strong></div>
                 </div>
-                <p className="mt-4 rounded-md bg-muted/60 p-3 text-[11px] leading-5 text-muted-foreground">A forecast appears only with at least six valid samples and a measurable cooling trend. It is an estimate from this run’s readings, not an AI prediction.</p>
+                <p className="mt-4 rounded-md bg-muted/60 p-3 text-[11px] leading-5 text-muted-foreground">A forecast appears only with at least six valid samples and a measurable cooling trend. It is an experimental linear estimate from this run’s readings, not a validated ML prediction.</p>
               </div>
               <div className="rounded-lg border bg-card p-5 shadow-sm">
                 <div className="flex items-start gap-3">
                   <div className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Settings2 className="size-4" /></div>
-                  <div><h2 className="text-sm font-semibold">Anomaly analysis</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Not configured. The future Python service can provide Isolation Forest results; none are generated in this demo.</p></div>
+                  <div><h2 className="text-sm font-semibold">Anomaly analysis (Isolation Forest)</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Experimental offline workflow prepared in Python (`ml/`); not trained or validated without real labelled hardware readings.</p></div>
                 </div>
               </div>
             </section>
@@ -512,31 +708,68 @@ export function AnalyticsPage() {
 }
 
 export function AlertsPage() {
-  const { state, acknowledgeAlert, resolveAlert } = useChiller();
+  const { state, dataMode, backendStatus, backendError, acknowledgeAlert, resolveAlert, refreshLiveData } = useChiller();
+  const isLive = dataMode === "LIVE";
   const active = state.alerts.filter((alert) => alert.status === "active");
   const resolved = state.alerts.filter((alert) => alert.status === "resolved");
   return (
     <div className="mx-auto max-w-[1240px]">
-      <PageHeading eyebrow="System events" title="Alerts & warnings" description="Condition alerts preserve their active state until recovery or manual resolution. Duplicate active alerts are suppressed." action={<Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning-foreground">{active.length} active</Badge>} />
+      <PageHeading
+        eyebrow="System events"
+        title="Alerts & warnings"
+        description={isLive
+          ? "Alerts retrieved from the FastAPI backend (POST/GET /api/alerts)."
+          : "Condition alerts preserve their active state until recovery or manual resolution. Duplicate active alerts are suppressed."}
+        action={<Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning-foreground">{active.length} active</Badge>}
+      />
+      <BackendStatusBanner
+        dataMode={dataMode}
+        backendStatus={backendStatus}
+        backendError={backendError}
+        onRetry={() => void refreshLiveData()}
+      />
+      {isLive && (
+        <div className="mb-6 rounded-lg border bg-muted/40 p-4 text-xs text-muted-foreground">
+          LIVE mode displays alerts stored in SQLite via <code className="font-mono text-foreground">GET /api/alerts</code>. Remote acknowledgement and resolution endpoints are not implemented on the backend, so interactive acknowledgement/resolution is active in DEMO mode only.
+        </div>
+      )}
       <section className="mb-8">
-        <SectionHeading title="Active alerts" detail="Acknowledge to record review, or resolve to close this alert." />
-        {active.length === 0 ? <EmptyState title="No active alerts" detail="All monitored demo conditions are currently clear." /> : <div className="space-y-3">{active.map((alert) => <AlertRow key={alert.id} alert={alert} onAcknowledge={acknowledgeAlert} onResolve={resolveAlert} />)}</div>}
+        <SectionHeading title="Active alerts" detail={isLive ? "Active alerts reported to the backend." : "Acknowledge to record review, or resolve to close this alert."} />
+        {active.length === 0 ? (
+          <EmptyState title="No active alerts" detail={isLive ? "No active alerts recorded in SQLite for this device." : "All monitored demo conditions are currently clear."} />
+        ) : (
+          <div className="space-y-3">
+            {active.map((alert) => (
+              <AlertRow
+                key={alert.id}
+                alert={alert}
+                {...(!isLive ? { onAcknowledge: acknowledgeAlert, onResolve: resolveAlert } : {})}
+              />
+            ))}
+          </div>
+        )}
       </section>
       <section>
         <SectionHeading title="Resolved events" detail="Recovery, cleared conditions, and manually resolved alerts." />
-        {resolved.length === 0 ? <EmptyState title="No resolved events" detail="Resolved warnings will be retained here for this demo session." /> : <div className="space-y-3">{resolved.map((alert) => <AlertRow key={alert.id} alert={alert} />)}</div>}
+        {resolved.length === 0 ? (
+          <EmptyState title="No resolved events" detail={isLive ? "No resolved alerts stored for this device." : "Resolved warnings will be retained here for this demo session."} />
+        ) : (
+          <div className="space-y-3">{resolved.map((alert) => <AlertRow key={alert.id} alert={alert} />)}</div>
+        )}
       </section>
     </div>
   );
 }
 
-function exportRunReadings(runs: CoolingRun[]) {
-  const columns = ["run_id", "timestamp_utc", "milk_temperature_c", "hot_side_temperature_c", "ambient_temperature_c", "current_draw_a", "cooling_on", "sensor_connected", "communication_connected"];
+function exportRunReadings(runs: CoolingRun[], dataMode: DataMode) {
+  const columns = ["data_source", "run_id", "timestamp_utc", "milk_temperature_c", "hot_side_temperature_c", "ambient_temperature_c", "current_draw_a", "cooling_on", "sensor_connected", "communication_connected"];
   const escapeCsv = (value: string | number | boolean | null) => {
     const text = value === null ? "" : String(value);
     return `"${text.replaceAll('"', '""')}"`;
   };
+  const sourceTag = dataMode === "LIVE" ? "LIVE_BACKEND" : "DEMO_SIMULATED";
   const rows = runs.flatMap((run) => run.readings.map((reading) => [
+    sourceTag,
     run.id,
     new Date(reading.timestamp).toISOString(),
     reading.milkTemperature,
@@ -551,13 +784,16 @@ function exportRunReadings(runs: CoolingRun[]) {
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "smart-milk-chiller-demo-readings.csv";
+  anchor.download = dataMode === "LIVE"
+    ? "smart-milk-chiller-live-readings.csv"
+    : "smart-milk-chiller-demo-readings.csv";
   anchor.click();
   window.URL.revokeObjectURL(url);
 }
 
 export function CoolingHistoryPage() {
-  const { state } = useChiller();
+  const { state, dataMode, backendStatus, backendError, refreshLiveData } = useChiller();
+  const isLive = dataMode === "LIVE";
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
@@ -573,15 +809,32 @@ export function CoolingHistoryPage() {
 
   return (
     <div className="mx-auto max-w-[1480px]">
-      <PageHeading eyebrow="Recorded sessions" title="Cooling history" description="Search, filter, inspect, and export run-specific simulated readings." action={<Button variant="outline" onClick={() => exportRunReadings(filteredRuns)} disabled={filteredRuns.length === 0}><Download /> Export readings</Button>} />
+      <PageHeading
+        eyebrow="Recorded sessions"
+        title="Cooling history"
+        description={isLive
+          ? "Search, filter, inspect, and export persisted backend run readings."
+          : "Search, filter, inspect, and export run-specific simulated readings."}
+        action={
+          <Button variant="outline" onClick={() => exportRunReadings(filteredRuns, dataMode)} disabled={filteredRuns.length === 0}>
+            <Download /> Export readings
+          </Button>
+        }
+      />
+      <BackendStatusBanner
+        dataMode={dataMode}
+        backendStatus={backendStatus}
+        backendError={backendError}
+        onRetry={() => void refreshLiveData()}
+      />
       <section className="mb-5 grid gap-3 rounded-lg border bg-card p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(180px,1.2fr)_minmax(140px,0.8fr)_minmax(140px,0.8fr)_minmax(150px,0.8fr)]">
         <div className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" aria-label="Search runs" placeholder="Search run ID" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
         <label className="space-y-1"><span className="text-[10px] font-medium text-muted-foreground">Status</span><Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger aria-label="Filter by run status"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem><SelectItem value="RUNNING">Running</SelectItem><SelectItem value="COMPLETED">Completed</SelectItem><SelectItem value="ABORTED">Aborted</SelectItem><SelectItem value="FAULT">Fault</SelectItem></SelectContent></Select></label>
         <label className="space-y-1"><span className="text-[10px] font-medium text-muted-foreground">From date</span><Input type="date" aria-label="From date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
         <label className="space-y-1"><span className="text-[10px] font-medium text-muted-foreground">To date</span><Input type="date" aria-label="To date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
       </section>
-      <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground"><span>{filteredRuns.length} run{filteredRuns.length === 1 ? "" : "s"}</span><span>DEMO RECORDS</span></div>
-      {filteredRuns.length === 0 ? <EmptyState title="No matching runs" detail="Adjust the search or date and status filters to see available demo sessions." /> : (
+      <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground"><span>{filteredRuns.length} run{filteredRuns.length === 1 ? "" : "s"}</span><span>{isLive ? "LIVE BACKEND RECORDS" : "DEMO RECORDS"}</span></div>
+      {filteredRuns.length === 0 ? <EmptyState title="No matching runs" detail={isLive ? "No backend runs match the current filters." : "Adjust the search or date and status filters to see available demo sessions."} /> : (
         <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
           <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
             <thead><tr className="border-b bg-muted/40 text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-4 py-3 font-semibold">Run ID</th><th className="px-4 py-3 font-semibold">Date / start</th><th className="px-4 py-3 font-semibold">End time</th><th className="px-4 py-3 font-semibold">Initial</th><th className="px-4 py-3 font-semibold">Final</th><th className="px-4 py-3 font-semibold">Target</th><th className="px-4 py-3 font-semibold">Duration</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Alerts</th><th className="px-4 py-3 font-semibold"> </th></tr></thead>
@@ -594,10 +847,24 @@ export function CoolingHistoryPage() {
 }
 
 export function SettingsPage() {
-  const { state, saveSettings } = useChiller();
+  const {
+    state,
+    saveSettings,
+    dataMode,
+    backendBaseUrl,
+    backendStatus,
+    backendError,
+    lastBackendCheckAt,
+    setDataMode,
+    setBackendBaseUrl,
+    testBackendConnection,
+    refreshLiveData,
+  } = useChiller();
   const [draft, setDraft] = useState<ChillerSettings>(state.settings);
+  const [urlDraft, setUrlDraft] = useState(backendBaseUrl);
   const [saved, setSaved] = useState(false);
   useEffect(() => setDraft(state.settings), [state.settings]);
+  useEffect(() => setUrlDraft(backendBaseUrl), [backendBaseUrl]);
   const setField = <K extends keyof ChillerSettings>(key: K, value: ChillerSettings[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
     setSaved(false);
@@ -605,18 +872,86 @@ export function SettingsPage() {
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     saveSettings(draft);
+    if (urlDraft.trim() && urlDraft.trim() !== backendBaseUrl) {
+      setBackendBaseUrl(urlDraft.trim());
+    }
     setSaved(true);
+  };
+  const handleTestConnection = () => {
+    const trimmed = urlDraft.trim();
+    if (trimmed && trimmed !== backendBaseUrl) {
+      setBackendBaseUrl(trimmed);
+    }
+    void testBackendConnection(trimmed || backendBaseUrl);
   };
 
   return (
     <div className="mx-auto max-w-[1120px]">
-      <PageHeading eyebrow="Device configuration" title="Device & settings" description="Adjust the demonstration device, alert thresholds, timeout, and update cadence." />
+      <PageHeading eyebrow="Device configuration" title="Device & settings" description="Switch between DEMO and LIVE HTTP mode, configure the FastAPI backend URL, and adjust device thresholds." />
       <div className="mb-6 flex gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4">
         <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
-        <div><p className="text-xs font-semibold text-warning-foreground">Demonstration settings only</p><p className="mt-1 text-xs leading-5 text-warning-foreground/85">These example thresholds are not validated milk-safety limits or approved operating setpoints. Confirm safe operating values with qualified engineering and food-safety guidance before connecting hardware.</p></div>
+        <div><p className="text-xs font-semibold text-warning-foreground">Demonstration settings & target guidance</p><p className="mt-1 text-xs leading-5 text-warning-foreground/85">The 6.0°C demo warning threshold and default 4.0°C UI target (earlier prototype notes also used 12–15°C) are configurable example limits, not validated food-safety setpoints. Confirm safe operating values before connecting physical cooling hardware.</p></div>
       </div>
+
+      <section className="mb-6 rounded-lg border bg-card p-5 shadow-sm sm:p-7">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+          <div className="flex items-center gap-3">
+            <div className="grid size-9 place-items-center rounded-md bg-primary/10 text-primary"><Wifi className="size-4" /></div>
+            <div>
+              <h2 className="text-sm font-semibold">Data source & FastAPI backend</h2>
+              <p className="mt-1 text-xs text-muted-foreground">DEMO mode simulates readings locally; LIVE mode fetches real records from FastAPI/SQLite without generating fake samples.</p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" variant={dataMode === "DEMO" ? "default" : "outline"} size="sm" onClick={() => setDataMode("DEMO")}>
+              DEMO MODE
+            </Button>
+            <Button type="button" variant={dataMode === "LIVE" ? "default" : "outline"} size="sm" onClick={() => setDataMode("LIVE")}>
+              LIVE HTTP
+            </Button>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+          <label className="space-y-1.5">
+            <span className="text-xs font-medium">FastAPI backend base URL</span>
+            <Input
+              value={urlDraft}
+              onChange={(event) => setUrlDraft(event.target.value)}
+              placeholder="http://127.0.0.1:8000"
+              aria-label="FastAPI backend base URL"
+            />
+          </label>
+          <Button type="button" variant="outline" onClick={handleTestConnection} disabled={backendStatus === "connecting"}>
+            {backendStatus === "connecting" ? "Testing..." : "Test connection"}
+          </Button>
+          {dataMode === "LIVE" && (
+            <Button type="button" variant="secondary" onClick={() => void refreshLiveData()}>
+              Sync LIVE data
+            </Button>
+          )}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground">
+            Status:{" "}
+            <strong className={
+              backendStatus === "connected"
+                ? "text-success"
+                : backendStatus === "stale"
+                  ? "text-warning"
+                  : backendStatus === "disconnected"
+                    ? "text-destructive"
+                    : "text-foreground"
+            }>
+              {backendStatus.toUpperCase()}
+            </strong>
+            {lastBackendCheckAt ? ` · Last checked ${formatTime(lastBackendCheckAt)}` : ""}
+          </span>
+          {backendError && <span className="text-destructive">{backendError}</span>}
+        </div>
+      </section>
+
       <form onSubmit={submit} className="rounded-lg border bg-card p-5 shadow-sm sm:p-7">
-        <div className="mb-6 flex items-center gap-3 border-b pb-5"><div className="grid size-9 place-items-center rounded-md bg-primary/10 text-primary"><Settings2 className="size-4" /></div><div><h2 className="text-sm font-semibold">Demo device configuration</h2><p className="mt-1 text-xs text-muted-foreground">Saved in this browser for this demo session.</p></div></div>
+        <div className="mb-6 flex items-center gap-3 border-b pb-5"><div className="grid size-9 place-items-center rounded-md bg-primary/10 text-primary"><Settings2 className="size-4" /></div><div><h2 className="text-sm font-semibold">Device & threshold configuration</h2><p className="mt-1 text-xs text-muted-foreground">Saved in this browser; Device ID selects which backend device is monitored in LIVE mode.</p></div></div>
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <label className="space-y-1.5"><span className="text-xs font-medium">Device ID</span><Input value={draft.deviceId} onChange={(event) => setField("deviceId", event.target.value)} maxLength={40} /></label>
           <label className="space-y-1.5"><span className="text-xs font-medium">Target temperature (°C)</span><Input type="number" step="0.1" value={draft.targetTemperature} onChange={(event) => setField("targetTemperature", Number(event.target.value))} /></label>
@@ -626,29 +961,38 @@ export function SettingsPage() {
           <label className="space-y-1.5"><span className="text-xs font-medium">Data update interval (seconds)</span><Input type="number" min="1" step="1" value={draft.updateIntervalSeconds} onChange={(event) => setField("updateIntervalSeconds", Number(event.target.value))} /></label>
         </div>
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t pt-5">
-          <p className="text-xs text-muted-foreground">API connection: <span className="font-medium text-foreground">Not configured</span> · FastAPI adapter not connected</p>
+          <p className="text-xs text-muted-foreground">
+            API adapter: <span className="font-medium text-foreground">{dataMode === "LIVE" ? `${backendBaseUrl} (${backendStatus})` : "Standby (DEMO mode active)"}</span>
+          </p>
           <div className="flex items-center gap-3">{saved && <span className="flex items-center gap-1 text-xs font-medium text-success"><Check className="size-4" /> Saved</span>}<Button type="submit">Save settings</Button></div>
         </div>
       </form>
       <section className="mt-7 grid gap-5 border-t pt-6 sm:grid-cols-2">
-        <div><SectionHeading title="Scenario controls" detail="Choose a case from the top of any page." /><ul className="space-y-2 text-xs leading-5 text-muted-foreground"><li>Normal cooling · steady temperature reduction</li><li>Slow cooling · weak trend to exercise warning logic</li><li>Temperature rise · milk temperature increases</li><li>Sensor disconnected · timeout after the configured interval</li><li>Communication failure · stops new simulated readings</li><li>Cooling recovery · stronger cooling for recovery checks</li></ul></div>
-        <div><SectionHeading title="Future data path" detail="Not connected in this frontend demonstration." /><p className="rounded-lg border bg-card p-4 text-xs leading-6 text-muted-foreground">ESP32 → Wi-Fi → HTTP API → Python FastAPI → Database → Dashboard<br /><span className="font-medium text-foreground">No physical hardware, server API, or database is connected.</span></p></div>
+        <div><SectionHeading title="Scenario controls (DEMO mode)" detail="Choose a case from the top of any page when DEMO MODE is active." /><ul className="space-y-2 text-xs leading-5 text-muted-foreground"><li>Normal cooling · steady temperature reduction</li><li>Slow cooling · weak trend to exercise warning logic</li><li>Temperature rise · milk temperature increases</li><li>Sensor disconnected · timeout after the configured interval</li><li>Communication failure · stops new simulated readings</li><li>Cooling recovery · stronger cooling for recovery checks</li></ul></div>
+        <div><SectionHeading title="System data path" detail="Intended hardware-to-dashboard pipeline." /><p className="rounded-lg border bg-card p-4 text-xs leading-6 text-muted-foreground">ESP32 → Wi-Fi → HTTP API → Python FastAPI → SQLite → Dashboard<br /><span className="font-medium text-foreground">{dataMode === "LIVE" ? `LIVE HTTP active against ${backendBaseUrl}` : "Currently running in local DEMO simulator mode."}</span></p></div>
       </section>
     </div>
   );
 }
 
 export function RunDetailPage({ runId }: { runId: string }) {
-  const { state } = useChiller();
+  const { state, dataMode, loadLiveRunDetails } = useChiller();
+  const isLive = dataMode === "LIVE";
+  useEffect(() => {
+    if (isLive) {
+      void loadLiveRunDetails(runId);
+    }
+  }, [isLive, loadLiveRunDetails, runId]);
+
   const run = state.runs.find((candidate) => candidate.id === runId);
   if (!run) {
-    return <EmptyState title="Run not found" detail="This run is not present in the saved demo history." />;
+    return <EmptyState title="Run not found" detail={isLive ? "This run was not found in the backend for the selected device." : "This run is not present in the saved demo history."} />;
   }
   const metrics = calculateCoolingMetrics(run.readings, run.targetTemperature, run.startAt, run.endAt ?? Date.now());
   const relatedAlerts = state.alerts.filter((alert) => alert.relatedRunId === run.id);
   return (
     <div className="mx-auto max-w-[1480px]">
-      <PageHeading eyebrow="Run record" title="Cooling run details" description={`Individual analysis for ${run.id}. Readings are simulated demo data.`} action={<Button variant="outline" asChild><Link to="/runs">Back to runs</Link></Button>} />
+      <PageHeading eyebrow="Run record" title="Cooling run details" description={`Individual analysis for ${run.id}. ${isLive ? "Readings are retrieved from the FastAPI/SQLite backend." : "Readings are simulated demo data."}`} action={<Button variant="outline" asChild><Link to="/runs">Back to runs</Link></Button>} />
       <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MetricCard label="Run status" value={run.status} detail={run.endAt ? `Ended ${formatTime(run.endAt)}` : "Currently active"} icon={CircleCheck} tone={run.status === "COMPLETED" ? "success" : run.status === "FAULT" ? "critical" : "normal"} />
         <MetricCard label="Initial temperature" value={temperature(run.initialTemperature)} detail="First run sample" icon={Thermometer} />
@@ -657,8 +1001,12 @@ export function RunDetailPage({ runId }: { runId: string }) {
       </section>
       <div className="grid gap-7 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.8fr)]">
         <section className="min-w-0 rounded-lg border bg-card p-4 shadow-sm sm:p-5">
-          <SectionHeading title="Run temperature curve" detail={`Target ${temperature(run.targetTemperature)} · Sensor readings are generated by demo mode`} />
-          <TelemetryChart readings={run.readings} series={["milkTemperature", "hotSideTemperature"]} targetTemperature={run.targetTemperature} height={320} />
+          <SectionHeading title="Run temperature curve" detail={`Target ${temperature(run.targetTemperature)} · ${isLive ? "Backend sensor history" : "Sensor readings are generated by demo mode"}`} />
+          {run.readings.length === 0 ? (
+            <EmptyState title="No readings stored for this run" detail="Readings assigned to this run will plot here once available." />
+          ) : (
+            <TelemetryChart readings={run.readings} series={["milkTemperature", "hotSideTemperature"]} targetTemperature={run.targetTemperature} height={320} />
+          )}
         </section>
         <section className="space-y-5">
           <div className="rounded-lg border bg-card p-5 shadow-sm">
@@ -673,7 +1021,7 @@ export function RunDetailPage({ runId }: { runId: string }) {
           <div className="rounded-lg border bg-card p-5 shadow-sm">
             <SectionHeading title="Run metadata" />
             <dl className="space-y-3 text-xs"><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Device</dt><dd className="font-medium">{run.deviceId}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Started</dt><dd className="text-right">{formatDateTime(run.startAt)}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Ended</dt><dd className="text-right">{run.endAt ? formatDateTime(run.endAt) : "In progress"}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Related alerts</dt><dd>{relatedAlerts.length}</dd></div></dl>
-            <Button variant="outline" className="mt-5 w-full" onClick={() => exportRunReadings([run])}><Download /> Export run readings</Button>
+            <Button variant="outline" className="mt-5 w-full" disabled={run.readings.length === 0} onClick={() => exportRunReadings([run], dataMode)}><Download /> Export run readings</Button>
           </div>
         </section>
       </div>

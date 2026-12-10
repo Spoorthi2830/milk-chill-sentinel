@@ -24,7 +24,7 @@ def load_settings() -> Settings:
 
     raw_origins = os.environ.get(
         "SMARTCHILL_ALLOWED_ORIGINS",
-        "http://localhost:8080,http://127.0.0.1:8080",
+        "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173",
     )
     allowed_origins = tuple(origin.strip() for origin in raw_origins.split(",") if origin.strip())
     return Settings(database_path=database_path, allowed_origins=allowed_origins)

@@ -39,8 +39,31 @@ const navigation = [
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (router) => router.location.pathname });
-  const { state } = useChiller();
+  const { state, dataMode, backendStatus, backendBaseUrl } = useChiller();
   const activeAlerts = state.alerts.filter((alert) => alert.status === "active").length;
+  const liveConnected = backendStatus === "connected";
+  const liveStale = backendStatus === "stale";
+  const liveConnecting = backendStatus === "connecting";
+
+  const sidebarBadgeColor = dataMode === "DEMO"
+    ? "bg-success"
+    : liveConnected
+      ? "bg-primary"
+      : liveStale || liveConnecting
+        ? "bg-warning"
+        : "bg-destructive";
+  const sidebarBadgeLabel = dataMode === "DEMO"
+    ? "SIMULATION ACTIVE"
+    : liveConnected
+      ? "LIVE API CONNECTED"
+      : liveStale
+        ? "LIVE DATA STALE"
+        : liveConnecting
+          ? "CONNECTING TO API"
+          : "BACKEND DISCONNECTED";
+  const sidebarBadgeDetail = dataMode === "DEMO"
+    ? "No physical device connected"
+    : `${state.settings.deviceId} · ${backendBaseUrl}`;
 
   return (
     <>
@@ -102,15 +125,17 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="m-3 mt-6 rounded-md border border-sidebar-border bg-sidebar-accent/55 p-3">
         <div className="flex items-center gap-2">
           <span className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50" />
-            <span className="relative inline-flex size-2 rounded-full bg-success" />
+            {(dataMode === "DEMO" || liveConnected) && (
+              <span className={`absolute inline-flex size-full animate-ping rounded-full opacity-50 ${sidebarBadgeColor}`} />
+            )}
+            <span className={`relative inline-flex size-2 rounded-full ${sidebarBadgeColor}`} />
           </span>
           <span className="text-[10px] font-semibold tracking-[0.08em] text-sidebar-foreground">
-            SIMULATION ACTIVE
+            {sidebarBadgeLabel}
           </span>
         </div>
-        <p className="mt-2 text-[11px] leading-4 text-sidebar-foreground/65">
-          No physical device connected
+        <p className="mt-2 truncate text-[11px] leading-4 text-sidebar-foreground/65" title={sidebarBadgeDetail}>
+          {sidebarBadgeDetail}
         </p>
       </div>
     </>
@@ -120,11 +145,22 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = useRouterState({ select: (router) => router.location.pathname });
-  const { state, setScenario } = useChiller();
+  const { state, dataMode, backendStatus, setDataMode, setScenario, refreshLiveData } = useChiller();
   const activeTitle = pathname.startsWith("/runs/")
     ? "Run details"
     : navigation.find((item) => item.to === pathname)?.title ?? "Smart Milk Chiller";
-  const connected = state.mode !== "communication-failure";
+  const connected = dataMode === "DEMO"
+    ? state.mode !== "communication-failure"
+    : backendStatus === "connected" || backendStatus === "stale";
+  const headerConnectionText = dataMode === "DEMO"
+    ? (connected ? "Simulated feed" : "Communication lost")
+    : backendStatus === "connected"
+      ? "Backend connected"
+      : backendStatus === "stale"
+        ? "Sensor data stale"
+        : backendStatus === "connecting"
+          ? "Connecting..."
+          : "Backend disconnected";
 
   return (
     <div className="flex min-h-screen w-full bg-muted/35 text-foreground">
@@ -164,56 +200,84 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-            <div className="hidden items-center gap-2 rounded-sm border border-success/30 bg-success/10 px-2.5 py-1.5 sm:flex">
-              <CircleDot className="size-3.5 text-success" aria-hidden="true" />
-              <span className="text-[10px] font-bold tracking-[0.09em] text-success">
-                DEMO MODE
-              </span>
-            </div>
+            <Select
+              value={dataMode}
+              onValueChange={(value) => {
+                if (value === "DEMO" || value === "LIVE") setDataMode(value);
+              }}
+            >
+              <SelectTrigger
+                className={`h-8 w-[124px] text-[10px] font-bold tracking-[0.08em] ${
+                  dataMode === "LIVE"
+                    ? "border-primary/35 bg-primary/10 text-primary"
+                    : "border-success/30 bg-success/10 text-success"
+                }`}
+                aria-label="Data mode"
+              >
+                <CircleDot className="size-3.5 shrink-0" aria-hidden="true" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="DEMO">DEMO MODE</SelectItem>
+                <SelectItem value="LIVE">LIVE HTTP</SelectItem>
+              </SelectContent>
+            </Select>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
               {connected ? (
-                <Wifi className="size-4 text-success" aria-hidden="true" />
+                <Wifi className={`size-4 ${dataMode === "LIVE" && backendStatus === "stale" ? "text-warning" : "text-success"}`} aria-hidden="true" />
               ) : (
                 <WifiOff className="size-4 text-destructive" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">
-                {connected ? "Simulated feed" : "Communication lost"}
-              </span>
+              <span className="hidden sm:inline">{headerConnectionText}</span>
             </div>
-            <Select
-              value={state.mode}
-              onValueChange={(value) => {
-                if (isScenarioMode(value)) setScenario(value as ScenarioMode);
-              }}
-            >
-              <SelectTrigger className="h-9 w-[154px] bg-background text-xs sm:w-[190px]" aria-label="Demo scenario">
-                <SelectValue placeholder="Demo scenario" />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {(
-                  [
-                    "normal",
-                    "slow-cooling",
-                    "temperature-rise",
-                    "sensor-disconnected",
-                    "communication-failure",
-                    "cooling-recovery",
-                  ] as ScenarioMode[]
-                ).map((mode) => (
-                  <SelectItem key={mode} value={mode}>
-                    {getScenarioLabel(mode)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {dataMode === "DEMO" ? (
+              <Select
+                value={state.mode}
+                onValueChange={(value) => {
+                  if (isScenarioMode(value)) setScenario(value as ScenarioMode);
+                }}
+              >
+                <SelectTrigger className="h-9 w-[154px] bg-background text-xs sm:w-[190px]" aria-label="Demo scenario">
+                  <SelectValue placeholder="Demo scenario" />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {(
+                    [
+                      "normal",
+                      "slow-cooling",
+                      "temperature-rise",
+                      "sensor-disconnected",
+                      "communication-failure",
+                      "cooling-recovery",
+                    ] as ScenarioMode[]
+                  ).map((mode) => (
+                    <SelectItem key={mode} value={mode}>
+                      {getScenarioLabel(mode)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => void refreshLiveData()}>
+                Sync LIVE
+              </Button>
+            )}
           </div>
         </header>
         <main className="w-full flex-1 px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
           {children}
         </main>
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-background px-4 py-3 text-[11px] text-muted-foreground sm:px-6 lg:px-8">
-          <span>SMART MILK CHILLER · Engineering demonstration</span>
-          <span>Simulation only · No validated operating limits</span>
+          <span>
+            {dataMode === "DEMO"
+              ? "SMART MILK CHILLER · Engineering demonstration"
+              : "SMART MILK CHILLER · FastAPI LIVE integration"}
+          </span>
+          <span>
+            {dataMode === "DEMO"
+              ? "Simulation only · No validated operating limits"
+              : "LIVE HTTP mode · Values retrieved from FastAPI/SQLite"}
+          </span>
         </footer>
       </div>
     </div>
