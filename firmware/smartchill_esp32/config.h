@@ -6,12 +6,12 @@
 // ============================================================================
 
 // --- Wi-Fi & FastAPI Backend (Configure before flashing; never commit secrets) ---
-#define WIFI_SSID               "YOUR_WIFI_SSID"
-#define WIFI_PASSWORD           "YOUR_WIFI_PASSWORD"
+#define WIFI_SSID               "spoo"
+#define WIFI_PASSWORD           "sks283007"
 #define WIFI_RETRY_INTERVAL_MS  10000UL
 
 // Set to the LAN URL of the machine running FastAPI (e.g. "http://192.168.1.50:8000")
-#define BACKEND_BASE_URL        "http://YOUR_BACKEND_HOST_IP:8000"
+#define BACKEND_BASE_URL        "http://192.168.149.148:8000"
 #define DEVICE_ID               "SMC-ESP32-014"
 #define DEVICE_NAME             "Smart Milk Chiller ESP32"
 
