@@ -131,8 +131,16 @@ def test_invalid_reading_fields_are_rejected(client: TestClient) -> None:
     register_device(client)
     start_run(client)
     missing = reading_payload()
-    del missing["current_a"]
+    del missing["ambient_temperature_c"]
     assert client.post("/api/readings", json=missing).status_code == 422
+
+    invalid_humidity_high = reading_payload(7)
+    invalid_humidity_high["humidity_percent"] = 101.0
+    assert client.post("/api/readings", json=invalid_humidity_high).status_code == 422
+
+    invalid_humidity_low = reading_payload(8)
+    invalid_humidity_low["humidity_percent"] = -0.5
+    assert client.post("/api/readings", json=invalid_humidity_low).status_code == 422
 
     invalid_current = reading_payload(2)
     invalid_current["current_a"] = -0.1
@@ -250,6 +258,38 @@ def test_analytics_calculates_rate_from_recorded_timestamps(client: TestClient) 
     assert response.json()["total_temperature_reduction_c"] == 1.5
     assert response.json()["cooling_duration_seconds"] == 60
     assert response.json()["cooling_rate_c_per_minute"] == 1.5
+
+
+def test_esp32_reading_with_humidity_and_omitted_optional_fields(client: TestClient) -> None:
+    register_device(client, "SMC-ESP32-014")
+    start_run(client, run_id="RUN-ESP32", device_id="SMC-ESP32-014")
+    payload = {
+        "device_id": "SMC-ESP32-014",
+        "run_id": "RUN-ESP32",
+        "sequence_id": 1,
+        "timestamp": "2026-12-10T08:00:00Z",
+        "milk_temperature_c": 4.8,
+        "ambient_temperature_c": 26.4,
+        "humidity_percent": 64.0,
+        "cooling_on": True,
+    }
+    created = client.post("/api/readings", json=payload)
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["milk_temperature_c"] == 4.8
+    assert body["ambient_temperature_c"] == 26.4
+    assert body["humidity_percent"] == 64.0
+    assert body["hot_side_temperature_c"] is None
+    assert body["current_a"] is None
+    assert body["cooling_on"] is True
+
+    latest = client.get("/api/readings/latest", params={"device_id": "SMC-ESP32-014"}).json()
+    assert latest["humidity_percent"] == 64.0
+    assert latest["hot_side_temperature_c"] is None
+    assert latest["current_a"] is None
+
+    analytics = client.get("/api/analytics/RUN-ESP32").json()
+    assert analytics["average_humidity_percent"] == 64.0
 
 
 def test_analytics_reports_insufficient_data(client: TestClient) -> None:

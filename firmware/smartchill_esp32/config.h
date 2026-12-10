@@ -2,81 +2,55 @@
 #define SMARTCHILL_CONFIG_H
 
 // ============================================================================
-// SmartChill Monitor — Configurable ESP32 Hardware & Network Configuration
-// ============================================================================
-// IMPORTANT:
-// - Pin numbers below are UNVERIFIED PLACEHOLDERS. Confirm every GPIO
-//   assignment against your actual ESP32 board, sensor wiring, and relay
-//   module datasheet before flashing hardware.
-// - Never connect AC mains or high-current DC loads without proper isolation,
-//   fusing, flyback/snubber protection, and qualified electrical review.
+// SmartChill Monitor — ESP32 Dev Module Hardware & Network Configuration
 // ============================================================================
 
-// --- Wi-Fi & Backend API ---
+// --- Wi-Fi & FastAPI Backend (Configure before flashing; never commit secrets) ---
 #define WIFI_SSID               "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD           "YOUR_WIFI_PASSWORD"
-#define WIFI_CONNECT_TIMEOUT_MS 15000UL
 #define WIFI_RETRY_INTERVAL_MS  10000UL
 
-// Replace with your host machine's LAN IP where uvicorn is bound with --host 0.0.0.0
-#define BACKEND_BASE_URL        "http://192.168.1.100:8000"
+// Set to the LAN URL of the machine running FastAPI (e.g. "http://192.168.1.50:8000")
+#define BACKEND_BASE_URL        "http://YOUR_BACKEND_HOST_IP:8000"
 #define DEVICE_ID               "SMC-ESP32-014"
-#define DEVICE_NAME             "Smart Milk Chiller Prototype"
+#define DEVICE_NAME             "Smart Milk Chiller ESP32"
 
 // --- NTP Time Synchronization (required for ISO-8601 UTC timestamps) ---
 #define NTP_SERVER_1            "pool.ntp.org"
 #define NTP_SERVER_2            "time.nist.gov"
-#define NTP_SYNC_TIMEOUT_MS     10000UL
 
-// --- Configurable GPIO Assignments (UNVERIFIED — SET FOR YOUR HARDWARE) ---
-// Set to -1 if a channel/sensor is not physically wired yet.
-#define PIN_MILK_TEMP_SENSOR     4    // e.g., OneWire / NTC / digital probe pin (UNVERIFIED)
-#define PIN_HOT_SIDE_TEMP_SENSOR 5    // e.g., Condenser/hot-side sensor pin (UNVERIFIED)
-#define PIN_AMBIENT_TEMP_SENSOR  18   // e.g., Ambient sensor pin (UNVERIFIED)
-#define PIN_CURRENT_SENSOR_ADC   34   // Analog input-only GPIO on ESP32 (UNVERIFIED)
-#define PIN_COOLING_RELAY        26   // Output GPIO driving relay/SSR module (UNVERIFIED)
-#define PIN_RELAY_STATUS_SENSE   -1   // Optional feedback pin (-1 = use commanded state)
+// --- Verified ESP32 Dev Module Pinout ---
+#define PIN_DS18B20_MILK        5     // DS18B20 OneWire milk probe on GPIO 5
+#define PIN_DHT11               4     // DHT11 temperature & humidity on GPIO 4
+#define PIN_COOLING_RELAY       26    // Active-LOW relay module on GPIO 26
+#define PIN_LCD_SDA             21    // I2C LCD SDA on GPIO 21
+#define PIN_LCD_SCL             22    // I2C LCD SCL on GPIO 22
 
-// --- Relay Polarity & Safe Defaults ---
-// Many opto-isolated relay boards are active-LOW (LOW energizes relay).
-// Set to 1 for active-LOW relays, 0 for active-HIGH relays/SSR.
-#define RELAY_ACTIVE_LOW         1
+// --- 16x2 I2C LCD Configuration ---
+#define LCD_I2C_ADDR            0x27
+#define LCD_COLS                16
+#define LCD_ROWS                2
 
-// --- Sensor Calibration & Plausibility Bounds ---
-// Adjust offsets after calibrating against a reference thermometer / clamp meter.
-#define MILK_TEMP_OFFSET_C       0.0f
-#define HOT_SIDE_TEMP_OFFSET_C   0.0f
-#define AMBIENT_TEMP_OFFSET_C    0.0f
+// --- Relay Polarity (Active LOW: LOW = ON, HIGH = OFF) ---
+#define RELAY_ACTIVE_LOW        1
 
-// Plausible physical range checks to catch disconnected/shorted probes
-#define SENSOR_MIN_VALID_C      -20.0f
-#define SENSOR_MAX_VALID_C      125.0f
+// --- Local Autonomous Cooling Hysteresis (DO NOT CHANGE) ---
+// - Cooling ON  when milk temperature > 5.0 C
+// - Cooling OFF when milk temperature <= 4.0 C
+// - Between 4.0 C and 5.0 C: retain previous cooling state
+// - Invalid/disconnected DS18B20 reading: force cooling OFF
+#define COOLING_ON_ABOVE_C      5.0f
+#define COOLING_OFF_BELOW_EQ_C  4.0f
 
-// Current sensor parameters (e.g., ACS712 / CT on ADC)
-#define CURRENT_SENSOR_AVAILABLE 0    // Set to 1 when a calibrated current sensor is wired
-#define ADC_REF_VOLTAGE          3.3f
-#define ADC_MAX_COUNTS           4095.0f
-#define CURRENT_ZERO_OFFSET_V    1.65f
-#define CURRENT_SENSITIVITY_V_A  0.100f  // Example: 100 mV/A (verify with your sensor datasheet)
-#define CURRENT_NOISE_FLOOR_A    0.05f
+// Plausible DS18B20 / DHT11 validity bounds
+#define MILK_SENSOR_MIN_C      -20.0f
+#define MILK_SENSOR_MAX_C       80.0f
+#define AMBIENT_MIN_C          -10.0f
+#define AMBIENT_MAX_C           60.0f
 
-// --- Local Autonomous Control & Safety Limits ---
-// Cooling control runs locally on the ESP32 and NEVER depends on Wi-Fi or the dashboard.
-// Prototype target examples: 4.0 C (dashboard default) or 12.0–15.0 C (early prototype).
-// Confirm food-safety and refrigeration operating limits before real milk trials.
-#define TARGET_MILK_TEMP_C       13.0f
-#define COOLING_HYSTERESIS_C     0.5f   // Turn ON above TARGET + HYSTERESIS, OFF at <= TARGET
-
-// Hot-side thermal protection (prevents Peltier/compressor overheating)
-#define HOT_SIDE_CUTOFF_C        55.0f  // Force relay OFF at or above this temperature
-#define HOT_SIDE_RESUME_C        45.0f  // Re-enable cooling only after cooling below this
-
-// Minimum compressor/relay off-time to prevent rapid cycling (milliseconds)
-#define RELAY_MIN_OFF_TIME_MS    10000UL
-
-// --- Telemetry Cadence & Retry ---
-#define SAMPLE_INTERVAL_MS       5000UL
-#define HTTP_TIMEOUT_MS          4000UL
-#define MAX_BACKOFF_MS           60000UL
+// --- Telemetry Cadence & Non-blocking HTTP Retry ---
+#define SAMPLE_INTERVAL_MS      5000UL
+#define HTTP_TIMEOUT_MS         4000UL
+#define MAX_BACKOFF_MS          60000UL
 
 #endif // SMARTCHILL_CONFIG_H

@@ -1,40 +1,64 @@
 # SmartChill ESP32 Firmware
 
-Configurable Arduino/PlatformIO firmware for an ESP32 milk chiller controller that reports telemetry to the standalone FastAPI backend (`POST /api/devices`, `POST /api/readings`).
+Arduino / PlatformIO firmware for the **ESP32 Dev Module** milk chiller controller.
 
-> [!WARNING]
-> **No physical hardware has been wired, flashed, or tested.** All GPIO pin numbers in `smartchill_esp32/config.h` are unverified placeholders, and `readTemperatureStub()` intentionally returns `NAN` until replaced with a verified sensor library for your actual probes.
+> [!NOTE]
+> Neither `arduino-cli` nor `PlatformIO` (`pio`) is installed in the current software test environment, so firmware compilation and physical bench testing have not been executed here.
 
-## Safety & Control Architecture
+## Verified Hardware Connections
 
-1. **Local autonomous relay control**: Cooling ON/OFF logic runs directly on the ESP32 (`updateLocalCoolingControl`) using local sensor readings and hysteresis (`TARGET_MILK_TEMP_C`, `COOLING_HYSTERESIS_C`, `RELAY_MIN_OFF_TIME_MS`). Cooling **never** depends on Wi-Fi, internet access, or the web dashboard.
-2. **Fail-safe default**: On boot (`setup()`), the cooling relay is immediately forced `OFF`. If milk or hot-side sensor readings are `NaN`, non-finite, or outside `[SENSOR_MIN_VALID_C, SENSOR_MAX_VALID_C]`, the relay turns `OFF` immediately.
-3. **Hot-side thermal protection**: If `hotSideTempC >= HOT_SIDE_CUTOFF_C` (default `55.0°C`), the relay is forced `OFF` until temperature drops to `<= HOT_SIDE_RESUME_C` (`45.0°C`).
-4. **Duplicate-submission prevention**: `sequence_id` is stored monotonically in ESP32 NVS (`Preferences` namespace `"smartchill"`). HTTP `409 Conflict` responses are treated as terminal for that sequence number so duplicate packets are not retried forever.
-5. **Backoff on backend failure**: Failed `POST /api/readings` attempts use exponential backoff up to `MAX_BACKOFF_MS` (`60s`) without blocking local relay safety checks.
-
-## Electrical & Sensor Requirements (Confirm Physically Before Wiring)
-
-| Component | Requirement / Guidance | Config Constant |
+| Component | ESP32 Dev Module Pin / Address | Library |
 | --- | --- | --- |
-| Microcontroller | ESP32 DevKit (3.3 V logic) | `platformio.ini` (`esp32dev`) |
-| Milk / Hot-side / Ambient probes | Waterproof probe (e.g., DS18B20 OneWire with 4.7 kΩ pull-up, or calibrated NTC voltage divider to 3.3 V ADC). Confirm model & calibration offset before replacing `readTemperatureStub()`. | `PIN_MILK_TEMP_SENSOR`, `PIN_HOT_SIDE_TEMP_SENSOR`, `PIN_AMBIENT_TEMP_SENSOR` |
-| Current sensor (optional) | Hall-effect / CT sensor conditioned for 0–3.3 V ESP32 ADC1 (`GPIO 32–39`, avoid ADC2 when Wi-Fi is active). Set `CURRENT_SENSOR_AVAILABLE = 1` only when wired and calibrated. | `PIN_CURRENT_SENSOR_ADC`, `CURRENT_ZERO_OFFSET_V`, `CURRENT_SENSITIVITY_V_A` |
-| Cooling relay / SSR | Opto-isolated relay module or DC/AC SSR rated above peak compressor/Peltier inrush current, with flyback diode / snubber and inline fuse. Verify whether module is active-LOW or active-HIGH. | `PIN_COOLING_RELAY`, `RELAY_ACTIVE_LOW` |
-| Power isolation | Keep high-voltage/high-current load wiring physically isolated from 3.3 V ESP32 logic rails and share ground only where required by opto-isolation design. | — |
+| DS18B20 milk temperature probe | **GPIO 5** (4.7 kΩ pull-up to 3.3 V) | `OneWire`, `DallasTemperature` |
+| DHT11 ambient temperature & humidity | **GPIO 4** | `DHT sensor library` + `Adafruit Unified Sensor` |
+| Cooling relay module (active LOW) | **GPIO 26** (`LOW` = ON, `HIGH` = OFF) | Built-in GPIO |
+| 16x2 I2C LCD | **SDA: GPIO 21**, **SCL: GPIO 22**, Addr **0x27** | `Wire`, `LiquidCrystal_I2C` |
 
-## Setup & Compilation
+Optional sensors NOT installed on this prototype (and NOT required by backend or dashboard):
+- Ultrasonic sensor: not used.
+- Hot-side temperature sensor: not installed.
+- Current sensor: not installed.
+
+## Local Cooling Control & Safety Logic
+
+Cooling control runs locally on the ESP32 (`updateLocalCoolingControl`) and **never** depends on Wi-Fi, internet, backend, or dashboard availability:
+
+- **Cooling ON**: milk temperature `> 5.0°C` (`relay LOW`)
+- **Cooling OFF**: milk temperature `<= 4.0°C` (`relay HIGH`)
+- **Hysteresis band (`4.0°C < T <= 5.0°C`)**: retains previous relay state
+- **Startup & DS18B20 fault**: relay defaults to `OFF` (`HIGH`) on boot and immediately forces `OFF` if the DS18B20 returns `DEVICE_DISCONNECTED_C`, `NaN`, or an out-of-range temperature
+- **Non-blocking Wi-Fi & HTTP backoff**: Wi-Fi reconnection and failed `POST /api/readings` retries use `millis()` timers and exponential backoff (`5s` up to `60s`) so local cooling control continues uninterrupted even if the network or backend drops
+
+## Backend Payload Format
+
+Device registration (`POST /api/devices`) and reading submission (`POST /api/readings`) use:
+
+```json
+{
+  "device_id": "SMC-ESP32-014",
+  "run_id": null,
+  "sequence_id": 1,
+  "timestamp": "2026-12-10T08:00:00Z",
+  "milk_temperature_c": 4.8,
+  "ambient_temperature_c": 26.4,
+  "humidity_percent": 64.0,
+  "cooling_on": true
+}
+```
+
+## Configuration & Flashing
 
 1. Edit [smartchill_esp32/config.h](smartchill_esp32/config.h):
-   - Set `WIFI_SSID`, `WIFI_PASSWORD`, `BACKEND_BASE_URL` (host LAN IP, e.g. `http://192.168.1.100:8000`), and `DEVICE_ID`.
-   - Confirm and update every GPIO pin (`PIN_*`), `RELAY_ACTIVE_LOW`, and sensor calibration offsets.
-   - Replace `readTemperatureStub()` in [smartchill_esp32/smartchill_esp32.ino](smartchill_esp32/smartchill_esp32.ino) with your verified sensor driver.
-2. Start the backend bound to LAN if ESP32 is on another host (trusted LAN only — no auth is built into the prototype API):
-   ```sh
-   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   - Replace `YOUR_WIFI_SSID` and `YOUR_WIFI_PASSWORD`.
+   - Replace `YOUR_BACKEND_HOST_IP` in `BACKEND_BASE_URL` with the LAN IP of the computer running FastAPI (e.g. `http://192.168.1.50:8000`).
+   - Confirm `DEVICE_ID` (`SMC-ESP32-014`) matches the Device ID in dashboard **Device & settings**.
+2. Start FastAPI bound to your trusted LAN so the ESP32 can reach it:
+   ```powershell
+   cd C:\Users\spoor\Documents\milk-chill-sentinel\backend
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
-3. Compile with **PlatformIO** (or open `smartchill_esp32/smartchill_esp32.ino` in **Arduino IDE** with the `esp32` board package):
+3. Compile and flash with **PlatformIO** (dependencies are declared in [platformio.ini](smartchill_esp32/platformio.ini)) or **Arduino IDE** (install `OneWire`, `DallasTemperature`, `DHT sensor library`, `Adafruit Unified Sensor`, and `LiquidCrystal_I2C`):
    ```sh
    cd firmware/smartchill_esp32
-   pio run
+   pio run -t upload
    ```

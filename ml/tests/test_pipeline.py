@@ -44,9 +44,8 @@ class MlPipelineTests(unittest.TestCase):
                     sequence_id=idx + 1,
                     timestamp=start + timedelta(minutes=idx),
                     milk_temperature_c=temp,
-                    hot_side_temperature_c=38.0,
                     ambient_temperature_c=24.0,
-                    current_a=4.0,
+                    humidity_percent=62.0,
                     cooling_on=True,
                 )
             )
@@ -100,8 +99,8 @@ class MlPipelineTests(unittest.TestCase):
     def test_isolation_forest_refuses_insufficient_real_data(self) -> None:
         now = datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
         rows = [
-            ReadingRecord("RUN-1", "dev-1", now, 18.0, 35.0, 24.0, 4.0, True),
-            ReadingRecord("RUN-1", "dev-1", now + timedelta(seconds=5), 17.9, 35.1, 24.0, 4.0, True),
+            ReadingRecord("RUN-1", "dev-1", now, 18.0, 24.0, 62.0, None, None, True),
+            ReadingRecord("RUN-1", "dev-1", now + timedelta(seconds=5), 17.9, 24.0, 62.1, None, None, True),
         ]
         result = run_isolation_forest_workflow(build_feature_rows(rows), min_samples=100)
         self.assertEqual(result["status"], "insufficient_real_data")

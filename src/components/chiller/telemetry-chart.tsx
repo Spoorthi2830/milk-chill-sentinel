@@ -16,12 +16,14 @@ export type TelemetrySeries =
   | "milkTemperature"
   | "hotSideTemperature"
   | "ambientTemperature"
+  | "humidity"
   | "currentDraw";
 
 const seriesDetails: Record<TelemetrySeries, { name: string; color: string }> = {
   milkTemperature: { name: "Milk temperature", color: "var(--color-chart-1)" },
   hotSideTemperature: { name: "Hot-side temperature", color: "var(--color-chart-3)" },
   ambientTemperature: { name: "Ambient temperature", color: "var(--color-chart-2)" },
+  humidity: { name: "Humidity", color: "var(--color-chart-5)" },
   currentDraw: { name: "Current draw", color: "var(--color-chart-4)" },
 };
 
@@ -64,7 +66,7 @@ export function TelemetryChart({
           <Tooltip
             labelFormatter={(value) => `${tickTime(Number(value))} UTC`}
             formatter={(value, name) => [
-              `${Number(value).toFixed(2)} ${name === "Current draw" ? "A" : "°C"}`,
+              `${Number(value).toFixed(2)} ${name === "Current draw" ? "A" : name === "Humidity" ? "%" : "°C"}`,
               name,
             ]}
           />

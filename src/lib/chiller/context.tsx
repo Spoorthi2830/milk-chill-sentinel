@@ -60,6 +60,7 @@ function makeReading(
     milkTemperature,
     hotSideTemperature: coolingOn ? 34.1 : 25.9,
     ambientTemperature: 19.4,
+    humidity: 62.0,
     currentDraw: coolingOn ? 4.12 : 0.12,
     coolingOn,
     sensorConnected: true,
@@ -268,9 +269,10 @@ export function advanceDemo(
 
     const sensorFault =
       !Number.isFinite(reading.milkTemperature) ||
-      !Number.isFinite(reading.hotSideTemperature) ||
       !Number.isFinite(reading.ambientTemperature) ||
-      !Number.isFinite(reading.currentDraw);
+      (reading.hotSideTemperature !== null && !Number.isFinite(reading.hotSideTemperature)) ||
+      (reading.humidity !== null && !Number.isFinite(reading.humidity)) ||
+      (reading.currentDraw !== null && !Number.isFinite(reading.currentDraw));
     const faultUpdate = updateCondition(
       alerts,
       "sensor-fault",
@@ -297,7 +299,7 @@ export function advanceDemo(
     const hotSide = updateCondition(
       alerts,
       "hot-side-overheating",
-      reading.hotSideTemperature >= 48,
+      reading.hotSideTemperature !== null && reading.hotSideTemperature >= 48,
       now,
       runId,
       "Hot-side temperature is above the 48°C demonstration alert limit.",

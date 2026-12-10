@@ -24,6 +24,7 @@ export const simulatorProvider: SensorDataProvider = {
       ? 33.8 + Math.sin(now / 34_000) * 0.7
       : 25.8 + Math.sin(now / 45_000) * 0.35;
     const ambientTemperature = 19.4 + Math.sin(now / 120_000) * 0.25;
+    const humidity = 62.0 + Math.sin(now / 95_000) * 3.0;
 
     return {
       id: `SIM-${now}`,
@@ -32,6 +33,7 @@ export const simulatorProvider: SensorDataProvider = {
       milkTemperature: Number(milkTemperature.toFixed(2)),
       hotSideTemperature: Number(hotSideTemperature.toFixed(1)),
       ambientTemperature: Number(ambientTemperature.toFixed(1)),
+      humidity: Number(humidity.toFixed(1)),
       currentDraw: actualCoolingOn ? 4.1 + Math.sin(now / 50_000) * 0.12 : 0.12,
       coolingOn: actualCoolingOn,
       sensorConnected,

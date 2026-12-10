@@ -9,15 +9,11 @@ This directory organizes historical cooling-performance analysis and an experime
 
 `pipeline.py` reads directly from the SQLite database (`backend/data/smartchill.sqlite3`, tables `runs` and `readings`) or from LIVE dashboard CSV exports (`data_source == "LIVE_BACKEND"`). Extracted feature columns per consecutive reading pair within the same run:
 
-- `milk_temperature_c`
-- `hot_side_temperature_c`
-- `ambient_temperature_c`
-- `current_a`
+- `milk_temperature_c`, `ambient_temperature_c`, `humidity_percent`
 - `cooling_on` (`1.0` / `0.0`)
 - `delta_milk_temp_c` (`previous - current`)
 - `dt_seconds`
 - `cooling_rate_c_per_min`
-- `hot_ambient_delta_c` (`hot_side - ambient`)
 
 ## Collecting Training Data & Validation Steps
 

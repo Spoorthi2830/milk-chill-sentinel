@@ -23,14 +23,12 @@ DEFAULT_MIN_TRAINING_SAMPLES = 100
 
 FEATURE_COLUMNS = (
     "milk_temperature_c",
-    "hot_side_temperature_c",
     "ambient_temperature_c",
-    "current_a",
+    "humidity_percent",
     "cooling_on",
     "delta_milk_temp_c",
     "dt_seconds",
     "cooling_rate_c_per_min",
-    "hot_ambient_delta_c",
 )
 
 
@@ -40,9 +38,10 @@ class ReadingRecord:
     device_id: str
     timestamp: datetime
     milk_temperature_c: float
-    hot_side_temperature_c: float
     ambient_temperature_c: float
-    current_a: float
+    humidity_percent: float | None
+    hot_side_temperature_c: float | None
+    current_a: float | None
     cooling_on: bool
 
 
@@ -78,7 +77,7 @@ def load_readings_from_sqlite(db_path: str | Path, device_id: str | None = None)
     try:
         query = (
             "SELECT run_id, device_id, timestamp, milk_temperature_c, hot_side_temperature_c, "
-            "ambient_temperature_c, current_a, cooling_on FROM readings"
+            "ambient_temperature_c, humidity_percent, current_a, cooling_on FROM readings"
         )
         params: tuple[Any, ...] = ()
         if device_id:
@@ -95,9 +94,10 @@ def load_readings_from_sqlite(db_path: str | Path, device_id: str | None = None)
             device_id=row["device_id"],
             timestamp=_parse_iso_utc(row["timestamp"]),
             milk_temperature_c=float(row["milk_temperature_c"]),
-            hot_side_temperature_c=float(row["hot_side_temperature_c"]),
             ambient_temperature_c=float(row["ambient_temperature_c"]),
-            current_a=float(row["current_a"]),
+            humidity_percent=float(row["humidity_percent"]) if row["humidity_percent"] is not None else None,
+            hot_side_temperature_c=float(row["hot_side_temperature_c"]) if row["hot_side_temperature_c"] is not None else None,
+            current_a=float(row["current_a"]) if row["current_a"] is not None else None,
             cooling_on=bool(row["cooling_on"]),
         )
         for row in rows
@@ -124,9 +124,10 @@ def load_live_readings_from_csv(csv_path: str | Path, device_id: str = "unknown"
                     device_id=device_id,
                     timestamp=_parse_iso_utc(row["timestamp_utc"]),
                     milk_temperature_c=float(row["milk_temperature_c"]),
-                    hot_side_temperature_c=float(row["hot_side_temperature_c"]),
                     ambient_temperature_c=float(row["ambient_temperature_c"]),
-                    current_a=float(row["current_draw_a"]),
+                    humidity_percent=float(row["humidity_percent"]) if row.get("humidity_percent") else None,
+                    hot_side_temperature_c=float(row["hot_side_temperature_c"]) if row.get("hot_side_temperature_c") else None,
+                    current_a=float(row["current_draw_a"]) if row.get("current_draw_a") else None,
                     cooling_on=row["cooling_on"].strip().lower() == "true",
                 )
             )
@@ -239,17 +240,17 @@ def build_feature_rows(readings: Sequence[ReadingRecord]) -> list[dict[str, floa
             continue
         delta_milk = prev.milk_temperature_c - curr.milk_temperature_c
         cooling_rate = delta_milk / (dt_seconds / 60.0)
+        if curr.humidity_percent is None:
+            continue
         features.append(
             {
                 "milk_temperature_c": curr.milk_temperature_c,
-                "hot_side_temperature_c": curr.hot_side_temperature_c,
                 "ambient_temperature_c": curr.ambient_temperature_c,
-                "current_a": curr.current_a,
+                "humidity_percent": curr.humidity_percent,
                 "cooling_on": 1.0 if curr.cooling_on else 0.0,
                 "delta_milk_temp_c": delta_milk,
                 "dt_seconds": dt_seconds,
                 "cooling_rate_c_per_min": cooling_rate,
-                "hot_ambient_delta_c": curr.hot_side_temperature_c - curr.ambient_temperature_c,
             }
         )
     return features

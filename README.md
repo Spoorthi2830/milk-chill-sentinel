@@ -5,9 +5,9 @@ AIoT prototype for monitoring milk cooling telemetry, detecting abnormal cooling
 ## Architecture
 
 ```text
-TEMPERATURE & CURRENT SENSORS
+DS18B20 (GPIO 5) + DHT11 (GPIO 4) + Relay (GPIO 26, active LOW) + LCD (SDA 21, SCL 22, 0x27)
         │
-        ▼ (3.3V / local fail-safe relay control)
+        ▼ (local 5.0°C ON / 4.0°C OFF cooling control; never depends on Wi-Fi)
    ESP32 Firmware  (firmware/smartchill_esp32/)
         │  Wi-Fi HTTP POST (/api/devices, /api/readings)
         ▼
@@ -24,7 +24,7 @@ Offline historical analysis and experimental Isolation Forest preparation live i
 ## Dashboard Pages
 
 1. **Overview** (`/`) — Current milk temperature, KPI cards, cooling trend chart, recent alerts, active run summary, and cooling performance.
-2. **Live Monitoring** (`/live`) — Real-time charts for milk, hot-side, ambient temperatures, and electrical current, plus cooling ON/OFF state, sensor freshness, and latest samples.
+2. **Live Monitoring** (`/live`) — Real-time charts for milk temperature, ambient temperature, relative humidity (plus optional hot-side/current channels when reported), cooling ON/OFF state, sensor freshness, and latest samples.
 3. **Run Management** (`/runs`) — Start/stop runs (enforcing one active run per device), run records table, and links to **Run Details** (`/runs/$runId`).
 4. **Analytics & Prediction** (`/analytics`) — Average/recent cooling rate, total reduction, duration, and linear time-to-target estimate (`Prediction unavailable` when `< 6` valid samples or non-positive rate).
 5. **Alerts & Warnings** (`/alerts`) — Preserves the 6°C demo warning threshold, 6-reading trend window, 2-window failure/recovery confirmation, 20s sensor timeout, hot-side overheating, sensor fault, and communication failure alerts. Interactive acknowledge/resolve is active in DEMO mode; LIVE mode displays backend alerts from SQLite (`POST`/`GET /api/alerts`).
@@ -91,8 +91,9 @@ Interactive API docs: <http://127.0.0.1:8000/docs> — see [backend/README.md](b
 ### 4. ESP32 Firmware & Hardware Setup
 
 See [firmware/README.md](firmware/README.md) and [firmware/smartchill_esp32/config.h](firmware/smartchill_esp32/config.h).
-- Relay control runs locally on the ESP32 and never depends on Wi-Fi or the dashboard.
-- **Hardware limitation**: All GPIO pins in `config.h` are unverified placeholders and `readTemperatureStub()` returns `NAN` (triggering safe relay-OFF) until wired to verified sensors and flashed with PlatformIO or Arduino IDE.
+- Verified ESP32 Dev Module connections: DS18B20 (`GPIO 5`), DHT11 (`GPIO 4`), active-LOW relay (`GPIO 26`), 16x2 I2C LCD `0x27` (`SDA 21`, `SCL 22`).
+- Local autonomous hysteresis (`> 5.0°C` ON, `<= 4.0°C` OFF, retain previous state between `4.0°C` and `5.0°C`, OFF on invalid DS18B20) runs independently of Wi-Fi and the dashboard.
+- **Compilation status**: Neither `arduino-cli` nor `PlatformIO` is installed in this environment, so compile/flash (`pio run -t upload` or Arduino IDE) must be executed on your workstation with the hardware connected.
 
 ### 5. Analytics & ML Preparation
 

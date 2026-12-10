@@ -20,6 +20,7 @@ function windowWithDrop(drop: number): SensorReading[] {
     milkTemperature: 8 - (drop * index) / (TREND_WINDOW_SIZE - 1),
     hotSideTemperature: 34,
     ambientTemperature: 19,
+    humidity: 62,
     currentDraw: 4,
     coolingOn: true,
     sensorConnected: true,

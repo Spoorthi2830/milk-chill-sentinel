@@ -83,11 +83,11 @@ curl -X POST http://127.0.0.1:8000/api/devices \
 
 curl -X POST http://127.0.0.1:8000/api/runs/start \
   -H 'Content-Type: application/json' \
-  -d '{"device_id":"milk-chiller-01","run_id":"RUN-001","target_temperature_c":13.0}'
+  -d '{"device_id":"milk-chiller-01","run_id":"RUN-001","target_temperature_c":4.0}'
 
 curl -X POST http://127.0.0.1:8000/api/readings \
   -H 'Content-Type: application/json' \
-  -d '{"device_id":"milk-chiller-01","run_id":"RUN-001","sequence_id":12,"timestamp":"2026-11-30T12:30:00Z","milk_temperature_c":18.6,"hot_side_temperature_c":42.3,"ambient_temperature_c":28.4,"current_a":4.1,"cooling_on":true}'
+  -d '{"device_id":"milk-chiller-01","run_id":"RUN-001","sequence_id":12,"timestamp":"2026-12-10T08:00:00Z","milk_temperature_c":4.8,"ambient_temperature_c":26.4,"humidity_percent":64.0,"cooling_on":true}'
 
 curl 'http://127.0.0.1:8000/api/readings/latest?device_id=milk-chiller-01'
 ```
@@ -117,8 +117,8 @@ Unknown devices and runs return `404`; duplicate device or sequence IDs and inva
 - IDs use 1–64 ASCII letters, digits, dots, underscores, or hyphens; the first character must be a letter or digit.
 - `sequence_id` is a non-negative integer and unique across all readings for one device.
 - `timestamp` must be an ISO 8601 date-time containing a timezone (`Z` or an offset); it is normalized to UTC.
-- Temperatures are finite JSON numbers in degrees Celsius (`°C`); numeric strings are rejected. No milk-safety, alert, or operating threshold is imposed by the backend.
-- `current_a` is a finite non-negative value in amperes (`A`); `cooling_on` must be a JSON boolean.
+- Temperatures are finite JSON numbers in degrees Celsius (`°C`); numeric strings are rejected. `humidity_percent` is an optional finite JSON number in `[0, 100]`. `hot_side_temperature_c` and `current_a` are optional nullable fields for devices without those sensors. No milk-safety, alert, or operating threshold is imposed by the backend.
+- When provided, `current_a` is a finite non-negative value in amperes (`A`); `cooling_on` must be a JSON boolean.
 - Extra fields, invalid numbers, missing values, naive timestamps, unregistered devices, unknown runs, cross-device run assignments, and readings posted to stopped runs are rejected.
 - The first stored reading populates a run's initial temperature; each later reading updates the latest temperature. `target_reached_at` records the first ingested reading at or below that run's configured target.
 - Cooling rate is calculated only when at least two readings span a positive interval. Values are derived from measurements and timestamps in SQLite; no missing data is synthesized.

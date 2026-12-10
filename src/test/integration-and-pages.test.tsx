@@ -126,6 +126,38 @@ describe("FastAPI HTTP adapter", () => {
     expect(snapshot.alerts[0]?.relatedRunId).toBe("RUN-LIVE-1");
   });
 
+  it("maps ESP32 readings with humidity and null hot-side/current fields without inventing values", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/readings/latest")) {
+        return jsonResponse({
+          reading_id: "rd-esp32",
+          device_id: "SMC-ESP32-014",
+          run_id: null,
+          sequence_id: 5,
+          timestamp: "2026-12-10T08:00:00Z",
+          milk_temperature_c: 4.8,
+          hot_side_temperature_c: null,
+          ambient_temperature_c: 26.2,
+          humidity_percent: 64.5,
+          current_a: null,
+          cooling_on: true,
+        });
+      }
+      return jsonResponse([]);
+    });
+
+    const adapter = createChillerHttpAdapter("http://127.0.0.1:8000", fetcher);
+    const reading = await adapter.getLatestReading("SMC-ESP32-014");
+    expect(reading).not.toBeNull();
+    expect(reading?.milkTemperature).toBe(4.8);
+    expect(reading?.ambientTemperature).toBe(26.2);
+    expect(reading?.humidity).toBe(64.5);
+    expect(reading?.hotSideTemperature).toBeNull();
+    expect(reading?.currentDraw).toBeNull();
+    expect(reading?.coolingOn).toBe(true);
+  });
+
   it("handles missing latest reading (404) cleanly in getSnapshot", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

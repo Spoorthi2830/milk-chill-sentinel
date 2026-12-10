@@ -22,9 +22,10 @@ export interface SensorReading {
   runId: string | null;
   timestamp: number;
   milkTemperature: number;
-  hotSideTemperature: number;
+  hotSideTemperature: number | null;
   ambientTemperature: number;
-  currentDraw: number;
+  humidity: number | null;
+  currentDraw: number | null;
   coolingOn: boolean;
   sensorConnected: boolean;
   communicationConnected: boolean;

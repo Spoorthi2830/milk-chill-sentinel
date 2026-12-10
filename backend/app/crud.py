@@ -53,6 +53,7 @@ def _reading(row: sqlite3.Row) -> dict[str, Any]:
         "milk_temperature_c": row["milk_temperature_c"],
         "hot_side_temperature_c": row["hot_side_temperature_c"],
         "ambient_temperature_c": row["ambient_temperature_c"],
+        "humidity_percent": row["humidity_percent"],
         "current_a": row["current_a"],
         "cooling_on": bool(row["cooling_on"]),
     }
@@ -233,8 +234,8 @@ class Repository:
                         raise ConflictError(f"Run '{payload.run_id}' is not active and cannot receive readings.")
                 connection.execute(
                     "INSERT INTO readings (reading_id, device_id, run_id, sequence_id, timestamp, milk_temperature_c, "
-                    "hot_side_temperature_c, ambient_temperature_c, current_a, cooling_on, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "hot_side_temperature_c, ambient_temperature_c, humidity_percent, current_a, cooling_on, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         reading_id,
                         payload.device_id,
@@ -244,6 +245,7 @@ class Repository:
                         payload.milk_temperature_c,
                         payload.hot_side_temperature_c,
                         payload.ambient_temperature_c,
+                        payload.humidity_percent,
                         payload.current_a,
                         int(payload.cooling_on),
                         created_at,
@@ -408,6 +410,8 @@ class Repository:
                 rate = (starting - latest) / (elapsed / 60) if starting is not None and latest is not None else None
                 sufficient = True
         reduction = starting - latest if starting is not None and latest is not None else None
+        humidities = [r["humidity_percent"] for r in readings if r["humidity_percent"] is not None]
+        avg_humidity = (sum(humidities) / len(humidities)) if humidities else None
         return {
             "run_id": run["run_id"],
             "reading_count": count,
@@ -418,4 +422,5 @@ class Repository:
             "total_temperature_reduction_c": reduction,
             "cooling_duration_seconds": duration,
             "cooling_rate_c_per_minute": rate,
+            "average_humidity_percent": avg_humidity,
         }

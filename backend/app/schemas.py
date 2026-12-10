@@ -23,6 +23,7 @@ Identifier = Annotated[
 ]
 FiniteNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 NonnegativeNumber = Annotated[FiniteNumber, Field(ge=0)]
+HumidityPercent = Annotated[FiniteNumber, Field(ge=0, le=100)]
 AlertType = Literal[
     "high-temperature",
     "cooling-trend-warning",
@@ -71,9 +72,10 @@ class SensorReadingCreate(ApiModel):
     sequence_id: Annotated[StrictInt, Field(ge=0, le=9_223_372_036_854_775_807)]
     timestamp: datetime
     milk_temperature_c: FiniteNumber
-    hot_side_temperature_c: FiniteNumber
+    hot_side_temperature_c: FiniteNumber | None = None
     ambient_temperature_c: FiniteNumber
-    current_a: NonnegativeNumber
+    humidity_percent: HumidityPercent | None = None
+    current_a: NonnegativeNumber | None = None
     cooling_on: StrictBool
 
     @field_validator("timestamp")
@@ -89,9 +91,10 @@ class SensorReadingResponse(ApiModel):
     sequence_id: int
     timestamp: datetime
     milk_temperature_c: float
-    hot_side_temperature_c: float
+    hot_side_temperature_c: float | None
     ambient_temperature_c: float
-    current_a: float
+    humidity_percent: float | None
+    current_a: float | None
     cooling_on: bool
 
 
@@ -168,6 +171,7 @@ class AnalyticsResponse(ApiModel):
     total_temperature_reduction_c: float | None
     cooling_duration_seconds: float | None
     cooling_rate_c_per_minute: float | None
+    average_humidity_percent: float | None = None
 
 
 class HealthResponse(ApiModel):

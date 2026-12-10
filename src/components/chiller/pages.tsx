@@ -8,6 +8,7 @@ import {
   CircleCheck,
   Clock3,
   Download,
+  Droplets,
   Gauge,
   Milk,
   Play,
@@ -65,6 +66,10 @@ function formatDuration(startAt: number, endAt: number): string {
 
 function temperature(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : `${value.toFixed(1)}°C`;
+}
+
+function percent(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${value.toFixed(1)}%`;
 }
 
 const runStatusStyles: Record<RunStatus, string> = {
@@ -282,15 +287,31 @@ export function OverviewPage() {
       ? "Unavailable"
       : "Demo feed";
 
+  const optionalSensorValue = latest?.hotSideTemperature != null
+    ? temperature(latest.hotSideTemperature)
+    : latest?.currentDraw != null
+      ? `${latest.currentDraw.toFixed(2)} A`
+      : "Not fitted";
+  const optionalSensorLabel = latest?.hotSideTemperature != null
+    ? "Hot-side temperature"
+    : latest?.currentDraw != null
+      ? "Current draw"
+      : "Optional sensors";
+  const optionalSensorDetail = latest?.hotSideTemperature != null
+    ? (isLive ? "Backend condenser reading" : "Simulated condenser side")
+    : latest?.currentDraw != null
+      ? (isLive ? "Backend electrical reading" : "Simulated electrical reading")
+      : "No hot-side or current sensor";
+
   const kpis = [
     { label: "Milk temperature", value: temperature(latest?.milkTemperature), detail: sourceLabel, icon: Milk, tone: latest && latest.milkTemperature >= state.settings.warningThreshold ? "warning" as const : "normal" as const },
     { label: "Target temperature", value: temperature(state.settings.targetTemperature), detail: isLive ? "Configured cooling target" : "Configurable demo target", icon: Thermometer, tone: "normal" as const },
-    { label: "Hot-side temperature", value: temperature(latest?.hotSideTemperature), detail: isLive ? "Backend condenser reading" : "Simulated condenser side", icon: Gauge, tone: "normal" as const },
-    { label: "Ambient temperature", value: temperature(latest?.ambientTemperature), detail: isLive ? "Backend ambient reading" : "Simulated surroundings", icon: Activity, tone: "normal" as const },
-    { label: "Current draw", value: latest ? `${latest.currentDraw.toFixed(2)} A` : "—", detail: isLive ? "Backend electrical reading" : "Simulated electrical reading", icon: Zap, tone: "normal" as const },
-    { label: "Cooling status", value: latest ? (latest.coolingOn ? "ON" : "OFF") : "—", detail: activeRun ? (isLive ? "Compressor state · LIVE" : "Compressor state · DEMO") : "No active cooling run", icon: Snowflake, tone: latest?.coolingOn ? "success" as const : "normal" as const },
+    { label: "Ambient temperature", value: temperature(latest?.ambientTemperature), detail: isLive ? "DHT11 ambient reading" : "Simulated surroundings", icon: Activity, tone: "normal" as const },
+    { label: "Humidity", value: percent(latest?.humidity), detail: isLive ? "DHT11 relative humidity" : "Simulated ambient humidity", icon: Droplets, tone: "normal" as const },
+    { label: "Cooling status", value: latest ? (latest.coolingOn ? "ON" : "OFF") : "—", detail: activeRun ? (isLive ? "Relay state · LIVE" : "Compressor state · DEMO") : "No active cooling run", icon: Snowflake, tone: latest?.coolingOn ? "success" as const : "normal" as const },
     { label: "Sensor status", value: sensorStatusValue, detail: sensorStatusDetail, icon: Radio, tone: sensorFresh ? "success" as const : "warning" as const },
     { label: "Active alerts", value: String(activeAlerts.length).padStart(2, "0"), detail: isLive ? "Active alerts in SQLite" : "Warnings in this demo session", icon: BellRing, tone: activeAlerts.length > 0 ? "warning" as const : "success" as const },
+    { label: optionalSensorLabel, value: optionalSensorValue, detail: optionalSensorDetail, icon: Gauge, tone: "normal" as const },
   ];
 
   return (
@@ -455,11 +476,18 @@ export function LiveMonitoringPage() {
   const hasReadings = state.readings.length > 0;
   const sensorAge = hasReadings ? Math.max(0, Math.floor((Date.now() - state.sensorLastSeenAt) / 1000)) : null;
   const sensorFresh = sensorAge !== null && sensorAge < state.settings.sensorTimeoutSeconds;
+  const hasHotSide = !isLive || state.readings.some((reading) => reading.hotSideTemperature !== null);
+  const hasCurrent = !isLive || state.readings.some((reading) => reading.currentDraw !== null);
   const seriesPanels: { title: string; detail: string; series: TelemetrySeries[]; value: string; icon: typeof Milk }[] = [
-    { title: "Milk temperature", detail: "Cooling chamber", series: ["milkTemperature"], value: temperature(latest?.milkTemperature), icon: Milk },
-    { title: "Hot-side temperature", detail: "Condenser outlet", series: ["hotSideTemperature"], value: temperature(latest?.hotSideTemperature), icon: Thermometer },
-    { title: "Ambient temperature", detail: "Room conditions", series: ["ambientTemperature"], value: temperature(latest?.ambientTemperature), icon: Activity },
-    { title: "Electrical current", detail: "Compressor draw", series: ["currentDraw"], value: latest ? `${latest.currentDraw.toFixed(2)} A` : "—", icon: Zap },
+    { title: "Milk temperature", detail: isLive ? "DS18B20 probe (GPIO 5)" : "Cooling chamber", series: ["milkTemperature"], value: temperature(latest?.milkTemperature), icon: Milk },
+    { title: "Ambient temperature", detail: isLive ? "DHT11 sensor (GPIO 4)" : "Room conditions", series: ["ambientTemperature"], value: temperature(latest?.ambientTemperature), icon: Activity },
+    { title: "Relative humidity", detail: isLive ? "DHT11 sensor (GPIO 4)" : "Simulated humidity", series: ["humidity"], value: percent(latest?.humidity), icon: Droplets },
+    ...(hasHotSide
+      ? [{ title: "Hot-side temperature", detail: "Optional condenser channel", series: ["hotSideTemperature"] as TelemetrySeries[], value: temperature(latest?.hotSideTemperature), icon: Thermometer }]
+      : []),
+    ...(hasCurrent
+      ? [{ title: "Electrical current", detail: "Optional current channel", series: ["currentDraw"] as TelemetrySeries[], value: latest?.currentDraw != null ? `${latest.currentDraw.toFixed(2)} A` : "—", icon: Zap }]
+      : []),
   ];
   return (
     <div className="mx-auto max-w-[1480px]">
@@ -556,9 +584,9 @@ export function LiveMonitoringPage() {
           <EmptyState title="No sensor readings recorded" detail="Post a reading to /api/readings or switch to DEMO MODE to simulate samples." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[690px] border-collapse text-left text-xs">
-              <thead><tr className="border-b text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-3 py-3 font-semibold">Timestamp</th><th className="px-3 py-3 font-semibold">Milk °C</th><th className="px-3 py-3 font-semibold">Hot side °C</th><th className="px-3 py-3 font-semibold">Ambient °C</th><th className="px-3 py-3 font-semibold">Current A</th><th className="px-3 py-3 font-semibold">Cooling</th></tr></thead>
-              <tbody>{state.readings.slice(-8).reverse().map((reading) => <tr key={reading.id} className="border-b last:border-0"><td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(reading.timestamp)}</td><td className="px-3 py-3 font-semibold tabular-nums">{reading.milkTemperature.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{reading.hotSideTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.ambientTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.currentDraw.toFixed(2)}</td><td className="px-3 py-3">{reading.coolingOn ? "ON" : "OFF"}</td></tr>)}</tbody>
+            <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+              <thead><tr className="border-b text-[10px] uppercase tracking-[0.08em] text-muted-foreground"><th className="px-3 py-3 font-semibold">Timestamp</th><th className="px-3 py-3 font-semibold">Milk °C</th><th className="px-3 py-3 font-semibold">Ambient °C</th><th className="px-3 py-3 font-semibold">Humidity %</th><th className="px-3 py-3 font-semibold">Hot side °C</th><th className="px-3 py-3 font-semibold">Current A</th><th className="px-3 py-3 font-semibold">Cooling</th></tr></thead>
+              <tbody>{state.readings.slice(-8).reverse().map((reading) => <tr key={reading.id} className="border-b last:border-0"><td className="px-3 py-3 tabular-nums text-muted-foreground">{formatDateTime(reading.timestamp)}</td><td className="px-3 py-3 font-semibold tabular-nums">{reading.milkTemperature.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{reading.ambientTemperature.toFixed(1)}</td><td className="px-3 py-3 tabular-nums">{reading.humidity !== null ? reading.humidity.toFixed(1) : "—"}</td><td className="px-3 py-3 tabular-nums">{reading.hotSideTemperature !== null ? reading.hotSideTemperature.toFixed(1) : "—"}</td><td className="px-3 py-3 tabular-nums">{reading.currentDraw !== null ? reading.currentDraw.toFixed(2) : "—"}</td><td className="px-3 py-3">{reading.coolingOn ? "ON" : "OFF"}</td></tr>)}</tbody>
             </table>
           </div>
         )}
@@ -762,7 +790,7 @@ export function AlertsPage() {
 }
 
 function exportRunReadings(runs: CoolingRun[], dataMode: DataMode) {
-  const columns = ["data_source", "run_id", "timestamp_utc", "milk_temperature_c", "hot_side_temperature_c", "ambient_temperature_c", "current_draw_a", "cooling_on", "sensor_connected", "communication_connected"];
+  const columns = ["data_source", "run_id", "timestamp_utc", "milk_temperature_c", "ambient_temperature_c", "humidity_percent", "hot_side_temperature_c", "current_draw_a", "cooling_on", "sensor_connected", "communication_connected"];
   const escapeCsv = (value: string | number | boolean | null) => {
     const text = value === null ? "" : String(value);
     return `"${text.replaceAll('"', '""')}"`;
@@ -773,8 +801,9 @@ function exportRunReadings(runs: CoolingRun[], dataMode: DataMode) {
     run.id,
     new Date(reading.timestamp).toISOString(),
     reading.milkTemperature,
-    reading.hotSideTemperature,
     reading.ambientTemperature,
+    reading.humidity,
+    reading.hotSideTemperature,
     reading.currentDraw,
     reading.coolingOn,
     reading.sensorConnected,
@@ -1005,7 +1034,17 @@ export function RunDetailPage({ runId }: { runId: string }) {
           {run.readings.length === 0 ? (
             <EmptyState title="No readings stored for this run" detail="Readings assigned to this run will plot here once available." />
           ) : (
-            <TelemetryChart readings={run.readings} series={["milkTemperature", "hotSideTemperature"]} targetTemperature={run.targetTemperature} height={320} />
+            <TelemetryChart
+              readings={run.readings}
+              series={[
+                "milkTemperature",
+                "ambientTemperature",
+                ...(run.readings.some((r) => r.humidity !== null) ? ["humidity"] as const : []),
+                ...(run.readings.some((r) => r.hotSideTemperature !== null) ? ["hotSideTemperature"] as const : []),
+              ]}
+              targetTemperature={run.targetTemperature}
+              height={320}
+            />
           )}
         </section>
         <section className="space-y-5">
